@@ -19,3 +19,25 @@
 感谢 [Orbit](https://github.com/dinosaurmike/Orbit) 的作者和贡献者。小欧的眼睛动画从这个项目移植而来，我最喜欢的还是它追光点的那几秒。
 
 [查看源码和安装说明](https://github.com/auenger/Olo) · [预览动画](images/olo.gif) · [任务播报示例](images/hub-monitor.png)
+
+## 项目素材
+
+[<img src="images/olo-logo.png" width="112" alt="Olo 萤火虫双眼 Logo">](images/olo-logo.png)
+
+[圆角 Logo · 1024 × 1024](images/olo-logo.png) · [iPhone 原始图标](../ios/Olo/Assets.xcassets/AppIcon.appiconset/OloIcon.png) · [动态横幅](images/olo.gif) · [生成说明](../design/README.md)
+
+### iPhone 11 实机截图
+
+| 萤火虫 | 下雪 | 开心 |
+| --- | --- | --- |
+| ![萤火虫](images/firefly.png) | ![下雪](images/snow.png) | ![开心](images/happy.png) |
+
+| 眼睛样式 | 常驻与节能 |
+| --- | --- |
+| ![眼睛样式](images/eyes.png) | ![常驻与节能](images/power.png) |
+
+### Olo Hub 原生界面 · 演示数据
+
+| Codex 任务监听 | 主动推送与倒计时 |
+| --- | --- |
+| ![深色模式下的 Agent 监听](images/hub-monitor.png) | ![浅色模式下的主动控制](images/hub-push.png) |

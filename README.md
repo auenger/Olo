@@ -2,11 +2,11 @@
   <img src="docs/images/olo.gif" width="100%" alt="Olo · Give your AI a face. 一双眼睛追着萤火虫，最后笑了起来。">
 </p>
 
-# Olo · 小欧
+<h1><img src="docs/images/olo-logo.png" width="52" height="52" align="absmiddle" alt=""> Olo · 小欧</h1>
 
 **给你的 AI 一双眼睛。** 把 iPhone 横放在电脑旁，小欧会转动眼睛看你、打盹，偶尔追一只萤火虫。连上 Mac，等 Codex 跑完任务，它还会笑着告诉你结果。
 
-[安装 iPhone 版](ios/README.md) · [运行 Olo Hub](mac/README.md) · [接入 Codex](mac/AGENT_MONITOR.md) · [本机 HTTP API](mac/CONTROL.md)
+[安装 iPhone 版](ios/README.md) · [运行 Olo Hub](mac/README.md) · [接入 Codex](mac/AGENT_MONITOR.md) · [本机 HTTP API](mac/CONTROL.md) · [Logo 与截图](docs/LAUNCH.md#项目素材)
 
 | 追萤火虫 | 下雪 | 开心 |
 | :---: | :---: | :---: |
@@ -22,15 +22,17 @@
 
 ![Olo Hub 的 Agent 监听界面，展示任务状态、播报策略和本地摘要](docs/images/hub-monitor.png)
 
+*Olo Hub 演示数据。想用自己的任务验证播报？参见 [Codex 实机验证](mac/AGENT_MONITOR.md#实机验证)。*
+
 ## 一部 iPhone 就能开始
 
 - **陪伴**　Olo Eyes 用 SwiftUI 绘制眼睛。手指拖动可以引导视线，打开相机后用 Vision 在设备上跟随人脸。待机时从 55 种动作、表情、天气和节日主题中轮换。
 - **对话**　手机独立使用时可以连接自定义 OpenAI 兼容服务。手动开启前台唤醒后，说「小欧小欧」即可开始。回答结束后可继续说话，安静一段时间再回到待唤醒状态。
 - **节能**　可以分别设置活跃和待机帧率、无人时的检测间隔。只看动画无需联网，也无需开放相机或麦克风。
 
-| 眼睛主画面 | 自适应节能 |
+| 眼睛样式与预览 | 自适应节能 |
 | :---: | :---: |
-| ![iPhone 横屏显示双眼](docs/images/eyes.png) | ![常驻与节能设置](docs/images/power.png) |
+| ![Olo Eyes 设置中可选的六种眼睛样式](docs/images/eyes.png) | ![常驻与节能设置](docs/images/power.png) |
 
 ## 连上 Mac，让小欧主动开口
 
@@ -38,7 +40,7 @@
 
 ![Olo Hub 主动控制窗口](docs/images/hub-push.png)
 
-*手机画面来自 iPhone 11 实机。两个 Mac 窗口使用原生界面和演示数据。*
+*Olo Hub 主动控制界面使用演示数据。手机截图来自 iPhone 11 实机。*
 
 ## 快速上手
 

@@ -1,0 +1,2 @@
+// Select your own team in Xcode or in an untracked Signing.local.xcconfig.
+#include? "Signing.local.xcconfig"

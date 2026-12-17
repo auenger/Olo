@@ -1,0 +1,17 @@
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.local.xcconfig
+*.mobileprovision
+*.p12
+*.key
+*.pem
+*.jks
+.env
+.env.*
+__pycache__/
+.venv/
+*.log
+HANDOFF.md

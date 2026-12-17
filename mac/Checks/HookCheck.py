@@ -1,0 +1,55 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+root = Path(__file__).resolve().parent.parent
+with tempfile.TemporaryDirectory() as home:
+    path = Path(home) / "hooks.json"
+    initial = {"hooks":{"Stop":[{"hooks":[{"type":"command", "command":"echo original"}]}]}}
+    path.write_text(json.dumps(initial))
+    def install(*args):
+        subprocess.run([sys.executable, str(root / "install_codex_hooks.py"), *args],
+            env={**os.environ, "CODEX_HOME":home}, check=True, stdout=subprocess.DEVNULL)
+    install()
+    install()
+    config = json.loads(path.read_bytes())
+    assert len(config["hooks"]["Stop"]) == 2
+    assert config["hooks"]["Stop"][0] == initial["hooks"]["Stop"][0]
+    assert len(config["hooks"]) == 6
+    assert not config["hooks"]["Stop"][1]["hooks"][0]["async"]
+    for entries in config["hooks"].values():
+        cmd = entries[-1]["hooks"][0]
+        cmd["command"] = cmd["command"].replace("/olo/", "/orbit/")
+    config["hooks"]["Stop"][1]["hooks"][0]["async"] = True
+    path.write_text(json.dumps(config))
+    install()
+    upgraded = json.loads(path.read_bytes())
+    assert len(upgraded["hooks"]["Stop"]) == 2
+    assert json.dumps(upgraded).count("/olo/codex_hook.py") == 6
+    assert not upgraded["hooks"]["Stop"][1]["hooks"][0]["async"]
+    install("--remove")
+    assert json.loads(path.read_bytes())["hooks"]["Stop"] == initial["hooks"]["Stop"]
+
+spec = importlib.util.spec_from_file_location("bridge", root / "codex_hook.py")
+bridge = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bridge)
+with patch.object(bridge.http.client, "HTTPConnection") as connection:
+    client = connection.return_value
+    client.getresponse.return_value.status = 200
+    client.getresponse.return_value.read.return_value = b'{"codexEnabled":true,"codexSummary":true}'
+    event = dict(session_id="abc",turn_id="123",cwd="/private/Example",hook_event_name="Stop",
+                 last_assistant_message="测试通过\n```\nprint(123)\n```\nAPI_KEY=should_not_send\n/Users/example/a.py",
+                 prompt="private request", tool_input={"command":"private command"})
+    bridge.relay(event)
+    data = json.loads(client.request.call_args.args[2])
+    assert data["result"].strip() == "测试通过" and data["project"] == "Example"
+    assert not {"prompt","tool_input","cwd"} & set(data)
+    event["hook_event_name"] = "PermissionRequest"
+    bridge.relay(event)
+    assert "result" not in json.loads(client.request.call_args.args[2])
+print("PASS: hook merge, idempotence, removal, private input and code filtering")

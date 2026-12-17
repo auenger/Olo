@@ -31,10 +31,10 @@ internal fun requestTo(url: HttpUrl,token:String,body:JSONObject):Request =
         if(token.isNotBlank()) header("Authorization","Bearer ${token.trim()}")
     }.post(body.toString().toRequestBody("application/json".toMediaType())).build()
 
-data class SpeechConfig(val index:Boolean,val base:String,val model:String,val voice:String,val key:String)
+data class SpeechConfig(val index:Boolean,val base:String,val model:String,val voice:String,val key:String,val timeout:Int=10)
 
 class VoiceEndpoint {
-    private val http=OkHttpClient.Builder().callTimeout(30,TimeUnit.SECONDS)
+    private val http=OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false).build()
 
     fun cancel()=http.dispatcher.cancelAll()
@@ -48,7 +48,10 @@ class VoiceEndpoint {
             JSONObject().put("input",text).put("model",config.model.trim())
                 .put("voice",config.voice.trim()).put("response_format","mp3")
         }
-        return http.newCall(requestTo(url,config.key,data)).execute().use { response ->
+        val seconds=config.timeout.coerceIn(3,60).toLong()
+        val client=http.newBuilder().callTimeout(seconds,TimeUnit.SECONDS)
+            .readTimeout(seconds,TimeUnit.SECONDS).connectTimeout(seconds,TimeUnit.SECONDS).build()
+        return client.newCall(requestTo(url,config.key,data)).execute().use { response ->
             check(response.isSuccessful) { "TTS 请求失败 · HTTP ${response.code}" }
             val body=checkNotNull(response.body)
             val max=8L*1024*1024

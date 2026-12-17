@@ -399,7 +399,7 @@ class MainActivity: ComponentActivity() {
 @Composable private fun VoicePage(m: CompanionState) {
     Note(if(m.online) "Olo Hub 已接管语音识别和模型" else if(m.phone.offline.bundled) "独立模式 · 中文识别在手机本地完成" else "独立模式 · 识别由系统提供，可能联网")
     Toggle("模型对话 · 关闭后仅转写",m.chat) { if(m.online) m.macChat=it else m.phoneChat=it }
-    Toggle("朗读回复与通知",m.read){m.read=it}
+    Toggle("朗读回复与通知",m.read){m.read=it; if(!it) m.stopOutput()}
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Pill(tr("语音来源 · ")+tr(m.reader.label)) { m.navigate("语音播报") }
         Pill("Pi 助手") { m.navigate("Pi 助手") }
@@ -438,7 +438,7 @@ class MainActivity: ComponentActivity() {
 }
 
 @Composable private fun ReaderPage(m:CompanionState) {
-    Toggle("朗读回复与通知",m.read){m.read=it}
+    Toggle("朗读回复与通知",m.read){m.read=it; if(!it) m.stopOutput()}
     @Composable fun items(name:String, paired:Boolean) {
         Note(name)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -464,6 +464,9 @@ class MainActivity: ComponentActivity() {
             Pill("OpenAI 兼容",!m.index) { m.index=false }
             Pill("IndexTTS",m.index) { m.index=true }
         }
+        Choice("请求超时（秒）",m.ttsTimeout,listOf(5,10,15,30,60)){m.ttsTimeout=it}
+        Choice("重试间隔（秒）",m.ttsRetry,listOf(15,30,60,120,300)){m.ttsRetry=it}
+        Note("失败时改用系统朗读。连续失败两次后暂停请求，间隔结束后在下次播报时重试。试听始终直连。")
         Note("服务商可能收费。")
         Note("选用后会向此地址发送回复文字。填写服务根地址或完整接口。更换地址会清除语音密钥。")
         Field(if(m.index) "服务地址 · /synthesize" else "服务地址 · /v1/audio/speech",m.ttsBase){m.changeAddress(it,true)}
@@ -489,17 +492,30 @@ class MainActivity: ComponentActivity() {
         Pill("设置独立模型对话") { m.navigate("语音对话") }
     if(!m.piEnabled) return
     Toggle("允许 Pi 调用表情与动效",m.piTools){m.piTools=it}
-    Choice("自动摘要轮数",m.limit,listOf(4,8,12,20)){m.limit=it}
+    Toggle("自动压缩上下文",m.compact){m.compact=it}
+    Note("根据上下文用量自动摘要，关闭后仅保留最近 48 轮。")
+    Toggle("允许 Pi 管理长期记忆",m.autoMemory){if(!m.busy) m.autoMemory=it}
+    Note("Pi 可摘录你的原话，更新或遗忘自动记忆。按服务和模型分开保存，手动笔记不会被改动。关闭后不再使用自动记忆。")
+    val facts=m.session.facts(m.base,m.model)
+    if(facts.isNotEmpty()) {
+        Text(tr("自动记忆"),color=Color.White,fontWeight=FontWeight.Bold)
+        facts.forEachIndexed { index,fact ->
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(fact,Modifier.weight(1f),color=Color.White)
+                Pill("遗忘"){ if(!m.busy) m.session.forget(m.base,m.model,index) }
+            }
+        }
+    }
     Note(tr("最近 ${m.session.turns} 轮 · 已压缩 ${m.session.compactions} 次  ")+tr(m.session.note))
     var confirm by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf(false) }
     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         if(m.session.summary.isNotBlank()) Pill(if(show) "收起摘要" else "查看摘要"){show=!show}
-        Pill("新对话"){confirm=true}
+        Pill("新对话"){if(!m.busy) confirm=true}
     }
     if(show) Text(m.session.summary,color=Color.White,fontSize=14.sp)
     if(confirm) AlertDialog(onDismissRequest={confirm=false},title={ Text(tr("开始新对话？")) },
-        text={ Text(tr("当前手机会话和摘要将清除。保留人格和手动保存的记忆。")) },
+        text={ Text(tr("清除当前手机会话和摘要，保留人格和长期记忆。")) },
         confirmButton={ TextButton(onClick={
             m.session.clear(); m.question=""; m.answer=""; m.expanded=false; confirm=false
         }) { Text(tr("清除并开始")) } },

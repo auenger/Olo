@@ -8,7 +8,7 @@ compile() {
 if [[ ${1:-} == unit || ${1:-} == test ]]; then
     compile Checks/SentenceCheck.swift -o build/sentence-check
     build/sentence-check
-    compile Checks/MemoryCheck.swift -o build/memory-check
+    compile -D OLO_MEMORY_CHECK Checks/MemoryCheck.swift -o build/memory-check
     build/memory-check
 fi
 if [[ ${1:-} == push || ${1:-} == test || ${1:-} == unit || ${1:-} == voice || ${1:-} == agent || ${1:-} == pi || ${1:-} == tts ]]; then
@@ -29,6 +29,8 @@ cp Info.plist "$app/Contents/"
 cp ../ios/Olo/Resources/Interface.json "$app/Contents/Resources/"
 mkdir -p "$app/Contents/Resources/Speech"
 cp Resources/Speech/*.wav "$app/Contents/Resources/Speech/"
+cp Resources/olo-memory.mjs "$app/Contents/Resources/"
+
 cp -R Resources/*.lproj "$app/Contents/Resources/"
 say -v Tingting -o "$app/Contents/Resources/Sample.wav" --file-format=WAVE --data-format=LEI16@48000 "你好，请介绍一下自己。" || echo "未生成中文测试音频"
 compile OloHub/{AgentPanel,MemoryPanel,PushPanel,VoicePanel,MenuGlyph,Appearance,MainWindow,Menu}.swift -o "$app/Contents/MacOS/OloHub"

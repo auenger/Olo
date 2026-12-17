@@ -6,7 +6,9 @@ struct PiPanel: View {
     let configure: () -> Void
     @AppStorage("piEnabled") private var enabled = true
     @AppStorage("piTools") private var tools = true
-    @AppStorage("piLimit") private var limit = 12
+    @AppStorage("autoCompact") private var compact = true
+    @AppStorage("autoMemory") private var autoMemory = false
+    private var profile: String { MobilePi.profile(ChatEndpoint(base: PhoneModel.base, model: PhoneModel.model)) }
     @AppStorage("persona") private var persona = MobilePi.persona
     @AppStorage("piNote") private var note = ""
     @State private var memory = PhoneSecrets.read("memory")
@@ -22,10 +24,9 @@ struct PiPanel: View {
                 .font(.footnote).foregroundStyle(.secondary)
             Button(uiText("设置独立模型对话"), action: configure)
             Toggle(uiText("允许 Pi 调用表情与动效"), isOn: $tools).disabled(!enabled)
-            Text(uiText("自动摘要轮数"))
-            Picker(uiText("自动摘要轮数"), selection: $limit) {
-                ForEach([4,8,12,20], id: \.self) { Text(String($0)).tag($0) }
-            }.pickerStyle(.segmented)
+            Toggle(uiText("自动压缩上下文"), isOn: $compact).disabled(!enabled)
+            Text(uiText("根据上下文用量自动摘要，关闭后仅保留最近 48 轮。"))
+                .font(.footnote).foregroundStyle(.secondary)
             Text(uiText("最近 \(session.turns.count) 轮 · 已压缩 \(session.compactions) 次  "))
             if !note.isEmpty { Text(uiText(note)).foregroundStyle(.secondary) }
             if !session.summary.isEmpty {
@@ -35,11 +36,30 @@ struct PiPanel: View {
                 .alert(uiText("开始新对话？"), isPresented: $confirm) {
                     Button(uiText("取消"), role: .cancel) {}
                     Button(uiText("清除并开始"), role: .destructive) {
-                        note = PhoneSecrets.save("thread","") ? "" : "清除失败"
+                        note = MobilePi.Session(bank: session.bank).save() ? "" : "清除失败"
                         session = MobilePi.saved
                     }
-                } message: { Text(uiText("当前手机会话和摘要将清除。保留人格和手动保存的记忆。")) }
+                } message: { Text(uiText("清除当前手机会话和摘要，保留人格和长期记忆。")) }
         }.oloPanel().onChange(of: phone.waiting) { if !phone.waiting { session = MobilePi.saved } }
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(uiText("允许 Pi 管理长期记忆"), isOn: $autoMemory).disabled(!enabled || phone.waiting)
+            Text(uiText("Pi 可摘录你的原话，更新或遗忘自动记忆。按服务和模型分开保存，手动笔记不会被改动。关闭后不再使用自动记忆。"))
+                .font(.footnote).foregroundStyle(.secondary)
+            if let items = session.bank?[profile], !items.isEmpty {
+                Text(uiText("自动记忆")).bold()
+                ForEach(items.indices, id: \.self) { index in
+                    HStack {
+                        Text(items[index])
+                        Spacer()
+                        Button(uiText("遗忘"), role: .destructive) {
+                            let next = session.forgetting(index, for: profile)
+                            if next.save() { session = next; note = "已遗忘一条记忆" }
+                            else { note = "记忆未保存" }
+                        }.disabled(phone.waiting)
+                    }
+                }
+            }
+        }.oloPanel()
         VStack(alignment: .leading, spacing: 10) {
             Text(uiText("人格与说话风格")).bold()
             TextField(uiText("人格与说话风格"), text: $persona, axis: .vertical).lineLimit(2...5)
@@ -59,6 +79,8 @@ struct SpeechPanel: View {
     @AppStorage("soloReader") private var solo = ReplySpeech.system
     @AppStorage("pairedReader") private var paired = ReplySpeech.pairedDefault
     @AppStorage("readReply") private var enabled = true
+    @AppStorage("ttsTimeout") private var timeout = 10
+    @AppStorage("ttsRetry") private var retry = 60
     @AppStorage("ttsBase") private var base = ""
     @AppStorage("ttsIndex") private var index = false
     @AppStorage("ttsModel") private var model = "tts-1"
@@ -86,7 +108,10 @@ struct SpeechPanel: View {
             let bytes = try? await ReplySpeech.audio(uiText("你好，我是小欧。"))
             guard !Task.isCancelled else { return }
             player = bytes.flatMap { try? AVAudioPlayer(data: $0) }
-            message = player?.play() == true ? "已收到外部音频" : "请检查外部 TTS 地址、密钥和网络"
+            if player?.play() == true {
+                OloPhone.shared.resetSpeechRetry()
+                message = "已收到外部音频"
+            } else { message = "请检查外部 TTS 地址、密钥和网络" }
         }
     }
 
@@ -120,6 +145,16 @@ struct SpeechPanel: View {
                 Text(uiText("OpenAI 兼容")).tag(false)
                 Text("IndexTTS").tag(true)
             }.pickerStyle(.segmented)
+            Text(uiText("请求超时（秒）"))
+            Picker(uiText("请求超时（秒）"), selection: $timeout) {
+                ForEach([5,10,15,30,60],id: \.self) { Text(String($0)).tag($0) }
+            }.pickerStyle(.segmented)
+            Text(uiText("重试间隔（秒）"))
+            Picker(uiText("重试间隔（秒）"), selection: $retry) {
+                ForEach([15,30,60,120,300],id: \.self) { Text(String($0)).tag($0) }
+            }.pickerStyle(.segmented)
+            Text(uiText("失败时改用系统朗读。连续失败两次后暂停请求，间隔结束后在下次播报时重试。试听始终直连。"))
+                .font(.footnote).foregroundStyle(.secondary)
             Text(uiText("选用后会向此地址发送回复文字。填写服务根地址或完整接口。更换地址会清除语音密钥。") + " " + uiText("服务商可能收费。"))
                 .font(.footnote).foregroundStyle(.secondary)
             TextField(uiText(index ? "服务地址 · /synthesize" : "服务地址 · /v1/audio/speech"), text: $base)
@@ -139,6 +174,7 @@ struct SpeechPanel: View {
                 .onAppear { if keyBase == base { key = PhoneSecrets.read("tts") } }
             HStack {
                 Button(uiText("保存语音密钥")) {
+                    OloPhone.shared.resetSpeechRetry()
                     let ok = PhoneSecrets.save("tts",key)
                     keyBase = ok ? base : ""
                     message = ok ? "语音密钥已保存" : "无法保存语音密钥"
@@ -147,6 +183,8 @@ struct SpeechPanel: View {
                 Button(uiText("停止试听"), action: stop)
             }.buttonStyle(.bordered)
             if !message.isEmpty { Text(uiText(message)).font(.footnote) }
+        }.onChange(of: [base, model, voice, String(index), String(timeout)]) {
+            OloPhone.shared.resetSpeechRetry()
         }.textInputAutocapitalization(.never).autocorrectionDisabled().textFieldStyle(.roundedBorder).oloPanel()
     }
 }

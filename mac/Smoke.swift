@@ -178,9 +178,11 @@ struct Smoke {
                         print("Agent audio", command.message, command.reaction ?? "")
                     } else if command.spoken {
                         precondition(command.cue == .celebrate && command.message == "完成啦。")
-                        let duration = try! AVAudioPlayer(data: wave!).duration
-                        precondition(duration > 0)
-                        print("IndexTTS WAV verified", duration)
+                        guard let wave, let player = try? AVAudioPlayer(data:wave), player.duration > 0 else {
+                            print("Missing or invalid IndexTTS WAV in push check")
+                            exit(1)
+                        }
+                        print("IndexTTS WAV verified", player.duration)
                     } else {
                         precondition(wave == nil)
                         precondition(command.cue == .snow || command.reaction == "思考彗星" || command.reaction == "提醒提示" || command.message == "你好" || command.message == "忙碌")
@@ -273,6 +275,8 @@ struct Smoke {
                         await host.warming?.value
                         if spoken { print(host.warmStatus) }
                         if pushTest {
+                            // Match production pairing before racing timer cancellation against synthesis.
+                            guard await IndexTTS.warm() else { print("IndexTTS unavailable for push checks"); exit(1) }
                             for _ in 0..<100 where !host.pushReady || !host.apiStatus.hasPrefix("http") {
                                 try? await Task.sleep(nanoseconds: 20_000_000)
                             }

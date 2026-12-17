@@ -110,8 +110,8 @@ struct AgentSummary {
         return parse(content, source: source)
     }
 
-    static func localCompletion(_ prompt: String, source: String) async -> String? {
-        let body: [String: Any] = ["model": ReplyRoute.defaultModel, "temperature": 0.1, "max_tokens": 180,
+    static func localCompletion(_ prompt: String, source: String, maxTokens: Int = 180) async -> String? {
+        let body: [String: Any] = ["model": ReplyRoute.defaultModel, "temperature": 0.1, "max_tokens": maxTokens,
             "chat_template_kwargs": ["enable_thinking": false],
             "messages": [["role":"system", "content":prompt], ["role":"user", "content":source]]]
         var req = URLRequest(url: URL(string: "http://127.0.0.1:3425/v1/chat/completions")!, timeoutInterval: 12)

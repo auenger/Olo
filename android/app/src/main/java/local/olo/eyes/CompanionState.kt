@@ -48,7 +48,8 @@ class CompanionState(val app: MainActivity) {
     val session=Conversation(app)
     var piEnabled by setting("piEnabled",true)
     var piTools by setting("piTools",true)
-    var limit by setting("contextLimit",12)
+    var compact by setting("autoCompact",true)
+    var autoMemory by setting("autoMemory",false)
     var persona by setting("persona","你是小欧，活泼、好奇的桌面伙伴。称呼我为老板，日常尽量用一句话回答。")
     var memory by mutableStateOf(Vault.read(prefs.getString("memory","")!!))
         private set
@@ -145,6 +146,10 @@ class CompanionState(val app: MainActivity) {
     private var auto: Job? = null
     private var tipJob: Job? = null
     private val scope = app.lifecycleScope
+    var ttsTimeout by setting("ttsTimeout",10)
+    var ttsRetry by setting("ttsRetry",60)
+    private val retry=SpeechRetry()
+    private var lastSpeech:SpeechConfig?=null
     private val voice=VoiceEndpoint()
     private var speechJob:Job?=null
     var voiceNote by mutableStateOf("")
@@ -162,13 +167,30 @@ class CompanionState(val app: MainActivity) {
         voice.cancel()
         speaker.stop()
     }
-    fun readText(text:String, source: Reader = reader) {
+    fun readText(text:String, source: Reader = reader, preview:Boolean=false) {
         voiceNote=""
         if(source!=Reader.REMOTE) {
             speaker.play(null,text)
             return
         }
-        val config=SpeechConfig(index,ttsBase,ttsModel,ttsVoice,ttsKey)
+        val config=SpeechConfig(index,ttsBase,ttsModel,ttsVoice,ttsKey,ttsTimeout)
+        if(lastSpeech!=config) { retry.success(); lastSpeech=config }
+        if(!preview && retry.paused(now(),ttsRetry)) {
+            voiceNote="外部语音暂不可用，改用系统朗读"
+            speaker.play(null,text)
+            return
+        }
+        fun failed(reason:String) {
+            if(preview) {
+                voiceNote=reason
+                say(reason)
+                schedule()
+            } else {
+                retry.failure(now())
+                voiceNote="外部语音暂不可用，改用系统朗读"
+                speaker.play(null,text)
+            }
+        }
         generatingAudio=true
         voiceNote="正在请求外部 TTS…"
         speechJob=scope.launch {
@@ -177,18 +199,17 @@ class CompanionState(val app: MainActivity) {
             generatingAudio=false
             audio.onSuccess {
                 voiceNote="已收到外部音频"
-                speaker.play(it)
+                speaker.play(it,completed={ ok ->
+                    if(ok) retry.success() else failed("音频播放失败")
+                })
             }.onFailure {
-                nextTurn=false
-                voiceNote=if(it is IllegalStateException) it.message ?: "外部合成失败" else "请检查外部 TTS 地址、密钥和网络"
-                say(voiceNote)
-                schedule()
+                failed(if(it is IllegalStateException) it.message ?: "外部合成失败" else "请检查外部 TTS 地址、密钥和网络")
             }
         }
     }
     fun preview(source: Reader) {
         if(speaking || generatingAudio) { stopOutput(); return }
-        if(!busy) readText("你好，我是小欧。这是语音试听。",source)
+        if(!busy) readText("你好，我是小欧。这是语音试听。",source,preview=true)
     }
     fun now() = SystemClock.elapsedRealtime()
     fun say(s: String) {
@@ -424,7 +445,7 @@ class CompanionState(val app: MainActivity) {
                         play(Effects.find(move)); "好呀，换成${move}的表情。"
                     }
                     base.isBlank() || model.isBlank() -> error("请先设置独立模型，或连接 Mac")
-                    piEnabled -> session.answer(phone,base,model,key,text,persona,memory,piTools,limit)
+                    piEnabled -> session.answer(phone,base,model,key,text,persona,memory,piTools,compact,autoMemory)
                         .also { pi=it }.text
                     else -> withContext(Dispatchers.IO) {
                         val body=JSONObject().put("messages",org.json.JSONArray()
@@ -437,7 +458,13 @@ class CompanionState(val app: MainActivity) {
             if(round!=epoch) return@launch
             waiting=false
             pi?.let {
-                session.commit(it)
+                if(!session.commit(it) && it.memoryAction.isNotEmpty()) {
+                    answer="记忆未保存"
+                    answerIsError=true
+                    nextTurn=false
+                    schedule()
+                    return@launch
+                }
                 Effects.find(it.cue)?.let(::play)
             }
             answerIsError=result.isFailure

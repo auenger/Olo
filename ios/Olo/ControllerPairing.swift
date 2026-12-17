@@ -43,13 +43,14 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         guard player === audio else { return }
-        guard flag else { stopReading(); return }
+        guard flag else { playbackFailed(); return }
+        if remoteText != nil { speechRetry.success(); remoteText = nil }
         audio = nil
         playNext()
     }
 
     func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        if player === audio { stopReading() }
+        if player === audio { playbackFailed() }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
@@ -75,8 +76,10 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         cue = nil
         pending.removeAll()
         current = nil
-        audio?.stop()
+        remoteText = nil
+        let old = audio
         audio = nil
+        old?.stop()
         speaker.stopSpeaking(at: .immediate)
         releaseOutput()
         if cancel { link?.sendPayload(.stopSpeech, Data([1])) }
@@ -108,10 +111,10 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         }
         switch pending.removeFirst() {
         case .wave(let data):
-            guard let player = try? AVAudioPlayer(data: data) else { stopReading(); return }
+            guard let player = try? AVAudioPlayer(data: data) else { playbackFailed(); return }
             audio = player
             player.delegate = self
-            if !player.play() { stopReading() }
+            if !player.play() { playbackFailed() }
             else if latency.isEmpty {
                 let now = ProcessInfo.processInfo.systemUptime
                 latency = String(format: "首句起播 · 发送后 %.2f 秒 · 文字后 %.2f 秒", now - sentAt, now - textAt)
@@ -121,6 +124,10 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
             current = utterance
             speaker.speak(utterance)
+            DispatchQueue.main.asyncAfter(deadline: .now()+6) { [weak self, weak utterance] in
+                guard let self, let utterance, self.current === utterance, !self.speaker.isSpeaking else { return }
+                self.stopReading()
+            }
         }
     }
 
@@ -136,11 +143,36 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     @Published private(set) var deviceName = ""
     private let pi = MobilePi()
     var playPiEffect: (String) -> Void = { _ in }
+    private var speechRetry = SpeechRetry()
+    private var remoteText: String?
+    func resetSpeechRetry() { speechRetry.success() }
+
+    private func playbackFailed() {
+        guard let text = remoteText else { stopReading(); return }
+        remoteText = nil
+        let old = audio
+        audio = nil
+        old?.stop()
+        speechRetry.failure()
+        latency = uiText("外部语音暂不可用，改用系统朗读")
+        pending.insert(.speech(text), at: 0)
+        playNext()
+    }
+
     private var remoteSpeech: Task<Void, Never>?
     private var reader = ReplySpeech.system
 
     private func requestSpeech(_ text: String) {
         timeout?.cancel()
+        let interval = UserDefaults.standard.object(forKey:"ttsRetry") as? Int ?? 60
+        if speechRetry.paused(seconds:interval) {
+            waiting = false
+            synthesizing = false
+            latency = uiText("外部语音暂不可用，改用系统朗读")
+            pending.append(.speech(text))
+            playNext()
+            return
+        }
         synthesizing = true
         textAt = ProcessInfo.processInfo.systemUptime
         remoteSpeech = Task { @MainActor [weak self] in
@@ -149,12 +181,9 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             self.remoteSpeech = nil
             self.waiting = false
             self.synthesizing = false
-            if let audio {
-                self.pending.append(.wave(audio))
-            } else {
-                self.latency = uiText("请检查外部 TTS 地址、密钥和网络")
-                self.pending.append(.speech(text))
-            }
+            self.remoteText = text
+            guard let audio else { self.playbackFailed(); return }
+            self.pending.append(.wave(audio))
             self.playNext()
         }
     }

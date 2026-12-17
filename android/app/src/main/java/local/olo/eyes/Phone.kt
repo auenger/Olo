@@ -117,7 +117,10 @@ class Phone(private val context: Context) {
                 check(response.isSuccessful) { "模型请求失败 · HTTP ${response.code}" }
                 val source=checkNotNull(response.body).source()
                 check(!source.request(1_048_577)) { "模型返回内容过大" }
-                JSONObject(source.readUtf8()).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                val root=JSONObject(source.readUtf8())
+                root.getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+                    .put("usage",root.optJSONObject("usage"))
+                    .put("context_window",root.opt("context_window"))
             }
         }
         return fetch(payload.has("tools"))

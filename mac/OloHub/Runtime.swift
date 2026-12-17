@@ -103,6 +103,21 @@ final class PiRuntime {
     private var draft = ""
     private var requestID = ""
     private var contextID: UUID?
+    private var pendingEdit: PiMemory.Edit?
+    private var badEdit = false
+    private var memoryEnabled = false
+    private var tokens = 0
+    private var window = 8192
+
+    private var memoryTool: URL? {
+        if let url = Bundle.main.url(forResource: "olo-memory", withExtension: "mjs") { return url }
+        #if OLO_MEMORY_CHECK
+        return URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/olo-memory.mjs")
+        #else
+        return nil
+        #endif
+    }
 
     func cancelPending() {
         if completion != nil { close() }
@@ -127,6 +142,11 @@ final class PiRuntime {
 
     func run(_ text: String, model: String, memory: PiMemory? = nil, partial: ((String) -> Void)?, completion: @escaping (Result<String, VoiceFailure>) -> Void) {
         if self.model != model || self.completion != nil || contextID != memory?.revision { close() }
+        memory?.beginTurn()
+        pendingEdit = nil
+        badEdit = false
+        memoryEnabled = memory?.state.automatic == true
+        tokens = 0
         let fresh = process == nil
         contextID = memory?.revision
         if process == nil {
@@ -137,10 +157,17 @@ final class PiRuntime {
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = binary.deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
             task.environment = env
+            window = 8192
+            var toolArgs = ["--no-tools"]
+            var guidance = SpeechPlan.guidance + Reaction.guidance
+            if memoryEnabled, let url = memoryTool {
+                toolArgs = ["--tools","manage_memory","-e",url.path]
+                guidance += "\n根据本轮用户原话主动调用 manage_memory 工具维护长期偏好。当前已有的自动记忆按编号列出。更新或遗忘须使用对应编号，新增才用 0。quote 必须是本轮的连续原文片段。普通对话只回复自然语言。不要模拟工具，不要在调用前回复。"
+            }
             task.arguments = ["--mode", "rpc", "--provider", "magpie", "--model", model,
-                              "--offline", "--no-tools", "--no-mcp", "--no-extensions", "--no-skills",
+                              "--offline", "--no-mcp", "--no-extensions", "--no-skills",
                               "--no-prompt-templates", "--no-context-files", "--no-approve", "--no-session",
-                              "--system-prompt", SpeechPlan.guidance + Reaction.guidance]
+                              "--system-prompt", guidance] + toolArgs
             task.standardInput = stdin
             task.standardOutput = stdout
             task.standardError = FileHandle.nullDevice
@@ -172,9 +199,15 @@ final class PiRuntime {
             }
         }
         requestID = UUID().uuidString
-        self.completion = { result in
-            if case .success(let raw) = result {
-                memory?.record(text, reply: Reaction.extract(raw).text, model: model)
+        self.completion = { [weak self] result in
+            if let self, let memory, case .success(let raw) = result {
+                guard memory.revision == self.contextID, !self.badEdit else {
+                    self.close()
+                    return completion(.success("这次没有修改长期记忆。"))
+                }
+                let saved = memory.record(text, reply: Reaction.extract(raw).text, model: model,
+                                          edit:self.pendingEdit,tokens:self.tokens,window:self.window)
+                if !saved && self.pendingEdit != nil { return completion(.success("这次没有修改长期记忆。")) }
             }
             completion(result)
         }
@@ -182,6 +215,9 @@ final class PiRuntime {
         draft = ""
         reply = ""
         do {
+            if fresh {
+                try input?.write(contentsOf: Data("{\"type\":\"get_state\",\"id\":\"olo-context\"}\n".utf8))
+            }
             let message = fresh ? memory?.prompt(text, model: model) ?? text : text
             let command = ["id": requestID, "type": "prompt", "message": message]
             let line = try JSONEncoder().encode(command) + Data([10])
@@ -199,6 +235,10 @@ final class PiRuntime {
         guard completion != nil, let event = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
         switch event["type"] as? String {
         case "response":
+            if event["id"] as? String == "olo-context", let data = event["data"] as? [String:Any],
+               let info = data["model"] as? [String:Any], let size = info["contextWindow"] as? Int, size > 0 {
+                window = size
+            }
             if event["id"] as? String == requestID && event["success"] as? Bool == false { failed() }
         case "message_update":
             guard let partial, draft.count < 500,
@@ -206,15 +246,30 @@ final class PiRuntime {
                   update["type"] as? String == "text_delta",
                   let delta = update["delta"] as? String else { return }
             draft += delta
-            if delta.contains(where: { "。！？!?；;\n.".contains($0) }) {
+            if !draft.trimmingCharacters(in:.whitespacesAndNewlines).hasPrefix("{"), delta.contains(where: { "。！？!?；;\n.".contains($0) }) {
                 partial(String(draft.prefix(500)))
             }
         case "message_end":
             guard let message = event["message"] as? [String: Any], message["role"] as? String == "assistant",
                   let blocks = message["content"] as? [[String: Any]] else { return }
+            tokens = (message["usage"] as? [String:Any])?["totalTokens"] as? Int ?? 0
             reply = blocks.filter { $0["type"] as? String == "text" }
                 .compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        case "tool_execution_end":
+            guard event["toolName"] as? String == "manage_memory" else { return }
+            guard memoryEnabled, pendingEdit == nil, event["isError"] as? Bool != true,
+                  let result = event["result"] as? [String:Any], let details = result["details"] as? [String:Any],
+                  let data = try? JSONSerialization.data(withJSONObject:details),
+                  let edit = try? JSONDecoder().decode(PiMemory.Edit.self,from:data),
+                  let line = edit.reply?.trimmingCharacters(in:.whitespacesAndNewlines),
+                  (1...180).contains(line.count) else { badEdit = true; return }
+            pendingEdit = edit
         case "agent_settled":
+            // Some providers echo a simulated tool call as text. Never execute or read it aloud.
+            if memoryEnabled, pendingEdit == nil, reply.hasPrefix("{"),
+               reply.contains("manage_memory") || reply.contains("\"quote\"") { badEdit = true }
+            if badEdit { reply = "这次没有修改长期记忆。" }
+            else if let line = pendingEdit?.reply { reply = line }
             guard !reply.isEmpty, event["aborted"] as? Bool != true else { return failed() }
             let callback = completion
             completion = nil

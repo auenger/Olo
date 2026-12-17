@@ -31,8 +31,8 @@ Long-press to replay the opening animation or drag to guide Olo’s gaze. The co
 | | Phone only | Paired with Olo Hub |
 | --- | --- | --- |
 | Speech recognition and chat | Phone recognition, lightweight Pi or direct model access | Mac recognition, Pi Agent, Codex CLI or Magpie |
-| Memory | Local notes and automatic summaries after 4, 8, 12 or 20 turns | Hub Pi restores up to 12 turns. Optional local Qwen extracts facts and preferences |
-| Speech output | System voice or external TTS | Adds sentence-by-sentence IndexTTS playback from Mac |
+| Memory | Usage-based context compaction and optional Pi-managed long-term memory | Hub Pi restores summaries and recent turns. Optional local Qwen organizes memories after conversations |
+| Speech output | System voice or external TTS with system fallback | Adds sentence-by-sentence IndexTTS playback from Mac |
 | Controls | Touch, speech and idle animations | Adds push messages, speech, effects, timers and task alerts |
 
 The phone and Mac keep separate conversations. Pairing leaves mobile history on the phone. Hub accepts one phone at a time. Phones paired with the same Mac share its Pi memory. Edit notes or start a new chat under **Settings → Pi persona and memory**.

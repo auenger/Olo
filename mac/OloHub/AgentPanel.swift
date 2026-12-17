@@ -25,6 +25,10 @@ struct AgentPanel: View {
             Toggle(isOn: $monitor.enabled) {
                 Label(uiText("监听 Codex"), systemImage: "terminal").font(.headline)
             }
+            DisclosureGroup(uiText("终端及第三方工具")) {
+                Text(uiText("安装并信任 Hooks 后，重新启动对应的 Codex 进程。用 /hooks 检查七项 Olo 钩子。先看最近任务，再检查手机通知规则。"))
+                    .font(.callout).foregroundStyle(colors.secondary).fixedSize(horizontal:false,vertical:true)
+            }
             Toggle(uiText("仅在需要我操作时提醒"), isOn: $monitor.actionOnly)
             if monitor.actionOnly {
                 Text(uiText("只有等待回答和请求授权会推送到手机。其他事件仅显示在 Mac 上。"))

@@ -8,6 +8,9 @@ struct MemoryPanel: View {
     @State private var notes = ""
     @State private var base = ""
     @State private var automatic = false
+    @State private var compact = true
+    @State private var organize = true
+    @AppStorage("voiceModel") private var model = ReplyRoute.defaultModel
     @State private var confirm = false
     @State private var cacheStatus = ""
 
@@ -16,31 +19,61 @@ struct MemoryPanel: View {
         base = memory.state.notes
         notes = base
         automatic = memory.state.automatic
+        compact = memory.state.compactEnabled
+        organize = memory.state.organizeEnabled
     }
 
     private var changed: Bool {
-        persona != memory.state.persona || notes != base || automatic != memory.state.automatic
+        persona != memory.state.persona || notes != base || automatic != memory.state.automatic ||
+            compact != memory.state.compactEnabled || organize != memory.state.organizeEnabled
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(uiText("Pi 人格与记忆"), systemImage: "brain.head.profile").font(.headline)
-            Text(uiText("同一台 Mac 的配对手机共用这份记忆。人格、记忆和最近 12 轮文字会提供给所选 Pi 模型。"))
+            Text(uiText("配对手机共用 Hub 人格与手动笔记。自动记忆按 Pi 模型分别保存。"))
                 .font(.callout).foregroundStyle(colors.secondary)
             field("人格与说话风格", text: $persona, limit: 1000)
-            field("长期记忆", text: $notes, limit: 2000)
-            Text(uiText("可逐行修改，清空后保存即可删除。若旧对话也提到这些内容，请再点「新对话」。"))
+            field("我写的记忆", text: $notes, limit: 2000)
+            Text(uiText("只有你能修改这部分。清空并保存可删除，点「新对话」可清除历史中的相关内容。"))
                 .font(.caption).foregroundStyle(colors.secondary)
-            Toggle(uiText("自动提取长期记忆"), isOn: $automatic)
+            Toggle(uiText("允许 Pi 管理长期记忆"), isOn: $automatic)
                 .toggleStyle(.switch).tint(colors.switchOn)
-            Text(uiText("开启后，本机 Qwen 会从新一轮的用户原话中摘录偏好和个人事实。建议定期检查。"))
+            Text(uiText("Pi 可摘录、更新和遗忘自动记忆。关闭后不再提供这些条目给 Pi。"))
                 .font(.caption).foregroundStyle(colors.secondary)
+            if automatic {
+                Toggle(uiText("对话后由本地 Qwen 整理记忆"),isOn:$organize)
+                    .toggleStyle(.switch).tint(colors.switchOn)
+                Text(uiText("只在新对话轮次结束后按需整理，合并重复和过时的自动记忆。"))
+                    .font(.caption).foregroundStyle(colors.secondary)
+            }
+            if let items = memory.state.bank?[model], !items.isEmpty {
+                DisclosureGroup(uiText("自动记忆") + " · " + String(items.count)) {
+                    ForEach(items.indices,id: \.self) { i in
+                        HStack {
+                            Text(items[i]).textSelection(.enabled)
+                            Spacer()
+                            Button(uiText("遗忘"),role:.destructive) { memory.forget(i,model:model) }
+                                .disabled(busy || changed)
+                        }
+                    }
+                }
+            }
+            Divider()
+            Toggle(uiText("自动压缩上下文"),isOn:$compact).toggleStyle(.switch).tint(colors.switchOn)
+            Text(uiText("本地 Qwen 按上下文用量生成摘要，关闭后仅持久化最近 48 轮。"))
+                .font(.caption).foregroundStyle(colors.secondary)
+            if let summary = memory.state.summary, !summary.isEmpty {
+                DisclosureGroup(uiText("查看摘要") + " · " + String(memory.state.compactions ?? 0)) {
+                    Text(summary).textSelection(.enabled)
+                }
+            }
             if base != memory.state.notes {
                 Text(uiText("记忆已更新，请重新载入后编辑。")).foregroundStyle(.orange)
             }
             HStack {
                 Button(uiText("保存设置")) {
-                    if memory.configure(persona: persona, notes: notes, automatic: automatic) { reload() }
+                    if memory.configure(persona: persona, notes: notes, automatic: automatic, compact:compact, organize:organize) { reload() }
                 }.buttonStyle(ActionStyle(primary: true))
                     .disabled(busy || !changed || base != memory.state.notes)
                 if changed || base != memory.state.notes {
@@ -49,7 +82,7 @@ struct MemoryPanel: View {
                 Spacer()
                 Text(uiText("已保存 \(memory.state.turns.count) 轮")).foregroundStyle(colors.secondary)
                 Button(uiText("新对话")) { confirm = true }
-                    .disabled(busy || changed || memory.state.turns.isEmpty)
+                    .disabled(busy || changed || (memory.state.turns.isEmpty && memory.state.summary == nil))
             }
             if !memory.error.isEmpty { Text(uiText(memory.error)).foregroundStyle(.orange) }
             else if !memory.status.isEmpty && !changed { Text(uiText(memory.status)).foregroundStyle(colors.secondary) }

@@ -20,7 +20,7 @@ class AgentTest {
         val times=mutableListOf<Long>()
         var peak=before
         repeat(6) { i ->
-            val r=pi.run("第${i+1}轮","test","叫我老板","白猫",session,true,4) { payload ->
+            val r=pi.run("第${i+1}轮","test","叫我老板","白猫",session,true,true,false) { payload ->
                 peak=maxOf(peak,Debug.getPss())
                 val msgs=payload.getJSONArray("messages")
                 if(payload.has("max_tokens")) JSONObject().put("content","第一轮到第二轮的摘要")
@@ -34,10 +34,29 @@ class AgentTest {
             }
             times.add(r.runtimeMs)
             session=r.session
+            if(i==3) session.put("tokens",7200)
             if(i==5) assertEquals("下雪",r.cue)
         }
         assertEquals(1,session.getInt("compactions"))
         Log.i("OloTest","Pi ms=$times PSS KB before=$before peak=$peak after=${Debug.getPss()}")
+    }
+
+    @Test fun automaticNotes(): Unit = runBlocking {
+        val pi=PiAgent(context)
+        var session=JSONObject()
+        for((action,quote,id) in listOf(Triple("remember","我喜欢绿茶",0),Triple("update","我改喝咖啡",1),Triple("forget","忘记饮品偏好",1))) {
+            val r=pi.run(quote,"test","小欧","只读",session,false,true,true) { payload ->
+                val fn=payload.getJSONArray("tools").getJSONObject(0).getJSONObject("function")
+                assertEquals("manage_memory",fn.getString("name"))
+                val args=JSONObject().put("action",action).put("id",id).put("quote",quote).put("reply","好的")
+                val call=JSONObject().put("name","manage_memory").put("arguments",args.toString())
+                JSONObject().put("tool_calls",org.json.JSONArray().put(JSONObject().put("function",call)))
+            }
+            assertEquals(action,r.memoryAction)
+            session=r.session
+            val facts=session.getJSONArray("facts")
+            if(action=="forget") assertEquals(0,facts.length()) else assertEquals(quote,facts.getString(0))
+        }
     }
 
     @Test fun live(): Unit = runBlocking {
@@ -49,7 +68,7 @@ class AgentTest {
         val phone=Phone(context)
         var session=JSONObject()
         for((i,q) in listOf("我的宠物是一只猫，名叫栗子。请记住它的名字。","我的猫叫什么名字？","请调用工具让眼睛下雪。").withIndex()) {
-            val r=pi.run(q,"local","你是小欧，称呼我为老板。","",session,true,4) {
+            val r=pi.run(q,"local","你是小欧，称呼我为老板。","",session,true,true,false) {
                 phone.complete(url,"local",key!!,it)
             }
             session=r.session

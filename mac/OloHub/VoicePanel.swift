@@ -88,7 +88,7 @@ struct VoicePanel: View {
                 if route == .pi {
                     TextField(uiText("Pi 可执行文件路径，留空自动查找"), text: $piPath).textFieldStyle(.roundedBorder)
                     Text(uiText(RuntimePath.executable("pi")?.path ?? "未找到 Pi CLI")).font(.caption)
-                    Text(uiText("Pi 经 Magpie 调用模型。重新连接后恢复最近 12 轮文字。在设置中管理人格和记忆。"))
+                    Text(uiText("Pi 经 Magpie 调用模型。重连后恢复摘要和近期问答。在设置中管理人格和记忆。"))
                 }
                 Text(uiText("使用本机 Magpie（127.0.0.1:3425）。转写文字可能由所选模型发往云端。"))
             } else {

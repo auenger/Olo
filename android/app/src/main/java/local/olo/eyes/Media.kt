@@ -74,7 +74,7 @@ class Speaker(context: Context, private val state: (Boolean,String) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var available = false
-    private data class Clip(val audio: ByteArray?,val text: String,val report: ((Boolean)->Unit)?)
+    private data class Clip(val audio: ByteArray?,val text: String,val report: ((Boolean)->Unit)?,val completed: ((Boolean)->Unit)?)
     private val queue = ArrayDeque<Clip>()
     private var player: MediaPlayer? = null
     private var active: Clip? = null
@@ -106,8 +106,8 @@ class Speaker(context: Context, private val state: (Boolean,String) -> Unit) {
             }
         }
     }
-    fun play(bytes: ByteArray?, text: String = "", receipt: ((Boolean)->Unit)? = null) {
-        queue.add(Clip(bytes,text,receipt))
+    fun play(bytes: ByteArray?, text: String = "", completed: ((Boolean)->Unit)? = null, receipt: ((Boolean)->Unit)? = null) {
+        queue.add(Clip(bytes,text,receipt,completed))
         if(active == null) next()
     }
     private fun next() {
@@ -129,25 +129,31 @@ class Speaker(context: Context, private val state: (Boolean,String) -> Unit) {
             p.setDataSource(Wav(item.audio))
             p.setOnPreparedListener {
                 if(serial == id) {
-                    runCatching { it.start() }.onSuccess { item.report?.invoke(true) }.onFailure { finish("无法开始播放") }
+                    runCatching { it.start(); startedId=id }.onSuccess { item.report?.invoke(true) }.onFailure { finish("无法开始播放") }
                 }
             }
             p.setOnCompletionListener { if(serial == id) finish() }
             p.setOnErrorListener { _,_,_ -> if(serial == id) finish("音频播放失败"); true }
             p.prepareAsync()
+            main.postDelayed({ if(serial==id && startedId!=id) finish("无法开始播放") },6000)
         } catch (_: Exception) { finish("无法读取音频") }
     }
     private fun finish(error: String = "") {
+        val completed=active?.completed
         serial++
         if(error.isNotEmpty()) active?.report?.invoke(false)
         player?.release()
         player = null
         active = null
-        if(queue.isEmpty()) state(false,error) else next()
+        completed?.invoke(error.isEmpty())
+        if(active==null) {
+            if(queue.isEmpty()) state(false,if(completed==null) error else "") else next()
+        }
     }
     fun stop() {
         queue.clear()
         tts?.stop()
+        active=null
         finish()
     }
     fun close() { stop(); tts?.shutdown(); tts = null }

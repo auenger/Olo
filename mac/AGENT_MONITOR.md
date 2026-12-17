@@ -5,18 +5,21 @@ Olo Hub 的「Agent 监听」通过本机 HTTP API 接收 Codex 用户级钩子�
 ## 启用
 
 1. 构建并启动控制器，保持「主动控制 → 本机 HTTP API」和「Agent 监听 → 监听 Codex」开启。
-2. 首次安装或迁移时，从仓库根目录运行 `/usr/bin/python3 -I mac/install_codex_hooks.py`。脚本复制桥接文件至 `$CODEX_HOME/olo/codex_hook.py`，在用户级 hooks.json 追加六个处理程序，修改前会备份。默认 CODEX_HOME 为 ~/.codex。会迁移已识别的旧版桥接命令，保留 notify、其他钩子和原有信任设置。
-3. 在 Codex 设置的 Hooks 页面或 CLI 的 `/hooks` 中核对并信任六个 Olo 条目。命令为 `/usr/bin/python3 -I …/.codex/olo/codex_hook.py`。若未列出，请重新启动 Codex 后检查。参考 [Codex Hooks 文档](https://developers.openai.com/codex/hooks/)。
-4. 配对 iPhone 并回到眼睛画面。语音需要手机开启「朗读回复」。在 Codex 发起新任务，检查控制器中的最近事件、任务行和手机回执。「测试摘要」只测试本机 Qwen，不会推送。
+2. 首次安装或迁移时，从仓库根目录运行 `/usr/bin/python3 -I mac/install_codex_hooks.py`。脚本复制桥接文件至 `$CODEX_HOME/olo/codex_hook.py`，在用户级 hooks.json 追加七个处理程序，修改前会备份。默认 CODEX_HOME 为 ~/.codex。会迁移已识别的旧版桥接命令，保留 notify、其他钩子和原有信任设置。
+3. 在 Codex 设置的 Hooks 页面或 CLI 的 `/hooks` 中核对并信任七个 Olo 条目。命令为 `/usr/bin/python3 -I …/.codex/olo/codex_hook.py`。若未列出，请重新启动 Codex 后检查。参考 [Codex Hooks 文档](https://developers.openai.com/codex/hooks/)。
+4. 配对手机并回到眼睛画面。语音需要手机开启「朗读回复」。在 Codex 发起新任务，检查控制器中的最近事件、任务行和手机回执。「测试摘要」只测试本机 Qwen，不会推送。
 5. 停用监听可在控制器中关闭开关。彻底撤销注册可运行 `/usr/bin/python3 -I mac/install_codex_hooks.py --remove`，仅移除对应条目。
 
-从旧路径迁移后，请重新审核六个 Olo 条目。CLI 关闭时可能取消尚未执行的后台钩子，所以 Stop 等待控制器本机回执，最多 2 秒。Qwen 和 IndexTTS 在控制器内异步运行。
+从旧路径迁移后，请重新审核七个 Olo 条目。CLI 关闭时可能取消尚未执行的后台钩子，所以 Stop 等待控制器本机回执，最多 2 秒。Qwen 和 IndexTTS 在控制器内异步运行。
 
 ## 事件和通知
+
+默认仅提醒需要操作的授权与提问。关闭「仅在需要我操作时提醒」后可按规则播报完成等事件。提问提醒依赖客户端为对应工具发出 PreToolUse。
 
 | Codex 事件 | 处理 |
 |---|---|
 | UserPromptSubmit | 记录新轮次，默认静音 |
+| PreToolUse | 只匹配 request_user_input 和 request_user_input_async（可带 functions. 前缀），不传问题和选项。普通工具调用和正文问句不触发 |
 | PermissionRequest | 提醒用户回到 Codex 查看，绝不批准或拒绝操作 |
 | PostToolUse | 对应工具执行后清除等待授权状态，不播报工具输出 |
 | Stop | 汇总最终回复，按已完成、需要关注、本轮结束三类分别应用通知规则 |
@@ -39,7 +42,7 @@ Olo Hub 的「Agent 监听」通过本机 HTTP API 接收 Codex 用户级钩子�
 
 在「最近任务」中找到这一轮，检查状态、摘要和回执。实机测试中，任务进入「已完成」，摘要为「老板，口算核对已完成，结果是85。」手机返回「iPhone 已开始播放 IndexTTS」，并实际听到了播报。模型措辞可能变化。
 
-- **没有任务记录**　确认六项 Hooks 已信任，并检查本机 HTTP API 和「监听 Codex」开关。
+- **没有任务记录**　确认七项 Hooks 已信任，并检查本机 HTTP API 和「监听 Codex」开关。
 - **只有通用提示**　点「测试摘要」检查 Magpie 和 Qwen。这个按钮只测试摘要，不会触发手机播报。
 - **有摘要但听不到**　检查该行的手机回执、手机前台画面、「朗读回复」和媒体音量。开始播放的回执不能确认扬声器音量或整段音频是否播完。
 

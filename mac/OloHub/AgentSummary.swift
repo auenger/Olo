@@ -3,6 +3,7 @@ import Foundation
 enum AgentPhase: String, Codable, CaseIterable {
     case running = "执行中"
     case approval = "请求授权"
+    case question = "等待回答"
     case success = "已完成"
     case done = "本轮结束"
     case attention = "需要关注"
@@ -11,6 +12,7 @@ enum AgentPhase: String, Codable, CaseIterable {
     var fallback: String {
         switch self {
         case .running: "老板，Codex 开始处理了。"
+        case .question: "老板，Codex 有个问题等你回答，请回到电脑查看。"
         case .approval: "老板，Codex 有个操作需要你确认一下。"
         case .attention: "老板，Codex 有个问题需要你看看。"
         case .interrupted: "Codex 这轮任务已中断。"
@@ -21,6 +23,7 @@ enum AgentPhase: String, Codable, CaseIterable {
     var initial: AgentRule {
         switch self {
         case .running, .interrupted: AgentRule()
+        case .question: AgentRule(text: true, speak: true, effect: "好奇")
         case .approval: AgentRule(text: true, speak: true, effect: "提醒提示")
         case .attention: AgentRule(text: true, speak: true, effect: "好奇")
         case .success: AgentRule(text: true, speak: true, effect: "庆祝")
@@ -103,6 +106,11 @@ struct AgentSummary {
         只输出 JSON，outcome 取 success（明确成功且无未解决事项）、attention（失败、受阻或需要用户操作）、done（普通答复或无法判断）。speech 是以“老板，”开头、约 15 至 25 字的一句自然口语，只说核心结果和一个最重要的数字，优先保留测试总数，不逐项罗列修改和构建细节。保留失败、待验证和部分完成的限定，禁止虚构成功、数字或理由。不要输出代码、类名、路径、日志、凭据、链接或 Markdown。
         数字只能来自材料，保留阿拉伯数字，口算优先说最终结果，明确已完成核对归为 success。只输出 {"outcome":"分类","speech":"一句播报"}。
         """
+        guard let content = await localCompletion(prompt, source: source) else { return nil }
+        return parse(content, source: source)
+    }
+
+    static func localCompletion(_ prompt: String, source: String) async -> String? {
         let body: [String: Any] = ["model": ReplyRoute.defaultModel, "temperature": 0.1, "max_tokens": 180,
             "chat_template_kwargs": ["enable_thinking": false],
             "messages": [["role":"system", "content":prompt], ["role":"user", "content":source]]]
@@ -124,6 +132,6 @@ struct AgentSummary {
         guard let (data, response) = try? await client.data(for: req, delegate: NoRedirect()),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let content = try? JSONDecoder().decode(Result.self, from: data).choices.first?.message.content else { return nil }
-        return parse(content, source: source)
+        return content
     }
 }

@@ -1,0 +1,51 @@
+# Olo for Android
+
+横屏原生 Android 客户端。最低 Android 9（API 28）。与 iPhone 使用同一套 Olo Link 协议。应用 ID 为 `local.olo.companion`，与旧 Android 项目分开安装。
+
+## 构建与安装
+
+使用 Node.js、npm、JDK 17、Android SDK Platform 37.0、Build Tools 36.0.0 和 Platform Tools。在仓库根目录执行以下命令，默认使用 macOS 的 SDK 目录，其他位置可设置 `ANDROID_HOME`。
+
+```sh
+cd android
+./build.sh
+"${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+脚本生成 ARM64 调试包，首次构建从 [Vosk](https://alphacephei.com/vosk/models) 下载中文小模型 `vosk-model-small-cn-0.22`，校验 SHA-256 后嵌入 APK。模型文件、APK、密钥和个人设置不入库。若只想使用系统识别，先执行 `(cd pi && npm ci --ignore-scripts)`，再执行 `./gradlew :app:assembleDebug`，该版本不内置中文模型，系统识别可能联网，前台唤醒仅在具备端侧识别接口的设备上提供。
+
+## 使用
+
+- 轻点屏幕显示控件，约 4 秒后淡出。控件可见时再点切换表情，拖动引导视线，长按重播开场。右上齿轮打开设置，连接成功后可点 Mac 标识。
+- 在 Olo Hub 开始配对。手机打开「设置 → 连接 Mac」，选择服务，输入 Mac 显示的四位码，在 Mac 批准。当前 Hub 一次只接一台设备，部分 Mac 界面仍写着 iPhone。配对期间请让两端处于同一可信局域网，链路未加密。
+- 手机独立时默认仅转写。打开「语音对话」可配置 OpenAI 兼容地址、模型 ID 和密钥。密钥使用 Android Keystore 加密保存。连接 Mac 后自动改用 Hub，断开后恢复独立配置。
+- 首次使用请授予录音权限后重新按住说话。手机内置中文模型时，前台唤醒在本地运行，默认关闭。开启后可说「小欧小欧」，对话后可设置继续收音 5、8、12 秒或关闭。录音最长 15 秒。相机跟随需手动启用。
+- 「Pi 助手」默认使用精简 Pi Agent Core，模型仍需在「语音对话」中配置。独立对话会将人格、手填记忆、摘要和近期问答发给所选模型。可选 4、8、12、20 轮自动摘要，文本较长时会提前摘要。切换模型或服务地址后不沿用旧会话，手填记忆仍会发送。点「新对话」可清空历史和摘要。配对后改用 Mac 的会话，手机历史不随配对传给 Hub。
+- 「语音播报」分别配置手机独立和配对后的回复来源。独立时默认系统朗读，配对后默认 Mac IndexTTS。两种模式都可选外部 TTS，使用 IndexTTS 的 /synthesize 或 OpenAI 兼容的 /v1/audio/speech 接口。使用手机可访问的地址，127.0.0.1 指手机自身。试听和合成会向该服务发送文字，提供商可能收费。主动推送优先播放 Hub 附带的音频。
+- 手机系统缺少中文朗读引擎时，请使用 Mac 的 IndexTTS。语音和表情推送请保持眼睛画面在前台。倒计时由双方本地计时，到点播报由 Hub 触发。
+
+## 模块和验证
+
+`core/commonMain` 负责协议、配对校验、帧序号、动效目录、随机池、倒计时和语音判断。Android 通过 JVM 目标使用共享代码和平台密码库。KMP 声明了 iOS 目标，尚未接入现有 SwiftUI 客户端。`app` 负责 Compose、NSD、音频、CameraX 和 ML Kit。
+
+- `./gradlew :core:jvmTest` 验证 Swift 互通数据和行为边界。测试数据使用固定测试输入，生产配对每次重新生成随机密钥。
+- `./build.sh :app:assembleDebugAndroidTest` 可构建额外测试包。界面回归用 `ScreenTest.settingsAndEffects`。离线识别测试需预先在调试应用 cache 目录放入 16 kHz 单声道有符号 16 位小端合成音频 `wake.pcm`（小欧小欧）和 `question.pcm`（你好，请用一句话介绍自己）。跨设备用例需测试专用 OloQA 服务和临时配对码，常规运行会跳过。
+- 在仓库根目录用下列命令验证 Swift 协议样例是否变化。
+
+```sh
+swiftc ios/Olo/OloLink/{OloLink,Reaction}.swift android/core/src/jvmTest/resources/main.swift -o /tmp/olo-vectors
+/tmp/olo-vectors | diff - android/core/src/jvmTest/resources/swift.properties
+```
+
+眼睛绘制和动作复用了 [Orbit v0.1.2](https://github.com/dinosaurmike/Orbit/tree/v0.1.2) 的 EyeDrawing.kt 和 Expressions.kt，保留[原作者及 Olo 贡献者的 MIT 声明](../LICENSE)。
+
+## 两端共享的 Pi 核心
+
+Android 用 QuickJS，iOS 用 JavaScriptCore。修改 pi/agent.mjs 后，从 android/pi 运行下列命令，同步 iOS 内嵌资源。iOS 常规构建不需要 Node.js。
+
+```sh
+npm ci --ignore-scripts
+npm run build && npm test
+cp ../app/build/generated/pi/pi.js ../../ios/Olo/Resources/PiAgent.js.txt
+cp ../app/build/generated/pi/*-LICENSE.txt ../../ios/Olo/Resources/
+```

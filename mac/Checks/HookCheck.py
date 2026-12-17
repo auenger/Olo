@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as home:
     config = json.loads(path.read_bytes())
     assert len(config["hooks"]["Stop"]) == 2
     assert config["hooks"]["Stop"][0] == initial["hooks"]["Stop"][0]
-    assert len(config["hooks"]) == 6
+    assert len(config["hooks"]) == 7
     assert not config["hooks"]["Stop"][1]["hooks"][0]["async"]
     for entries in config["hooks"].values():
         cmd = entries[-1]["hooks"][0]
@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as home:
     install()
     upgraded = json.loads(path.read_bytes())
     assert len(upgraded["hooks"]["Stop"]) == 2
-    assert json.dumps(upgraded).count("/olo/codex_hook.py") == 6
+    assert json.dumps(upgraded).count("/olo/codex_hook.py") == 7
     assert not upgraded["hooks"]["Stop"][1]["hooks"][0]["async"]
     install("--remove")
     assert json.loads(path.read_bytes())["hooks"]["Stop"] == initial["hooks"]["Stop"]
@@ -52,4 +52,14 @@ with patch.object(bridge.http.client, "HTTPConnection") as connection:
     event["hook_event_name"] = "PermissionRequest"
     bridge.relay(event)
     assert "result" not in json.loads(client.request.call_args.args[2])
+    for tool in ("request_user_input", "functions.request_user_input_async"):
+        event.update(hook_event_name="PreToolUse",tool_name=tool,tool_use_id="q1",
+                     tool_input={"questions":[{"title":"sensitive question","options":["secret"]}]})
+        bridge.relay(event)
+        question = json.loads(client.request.call_args.args[2])
+        assert question["kind"] == ("QuestionAsync" if tool.endswith("async") else "Question")
+        assert question["call"] == "q1" and "sensitive" not in str(question) and "secret" not in str(question)
+    client.reset_mock()
+    bridge.relay(dict(event,tool_name="Bash"))
+    client.request.assert_not_called()
 print("PASS: hook merge, idempotence, removal, private input and code filtering")

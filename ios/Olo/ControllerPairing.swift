@@ -64,6 +64,12 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
 
     func stopReading() {
         replyFinished = false
+        if let remoteSpeech {
+            remoteSpeech.cancel()
+            self.remoteSpeech = nil
+            waiting = false
+            synthesizing = false
+        }
         let cancel = waiting && synthesizing && !muted
         muted = true
         cue = nil
@@ -128,6 +134,31 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     @Published var entering = false
     @Published var code = PairingCode()
     @Published private(set) var deviceName = ""
+    private let pi = MobilePi()
+    var playPiEffect: (String) -> Void = { _ in }
+    private var remoteSpeech: Task<Void, Never>?
+    private var reader = ReplySpeech.system
+
+    private func requestSpeech(_ text: String) {
+        timeout?.cancel()
+        synthesizing = true
+        textAt = ProcessInfo.processInfo.systemUptime
+        remoteSpeech = Task { @MainActor [weak self] in
+            let audio = try? await ReplySpeech.audio(text)
+            guard let self, !Task.isCancelled else { return }
+            self.remoteSpeech = nil
+            self.waiting = false
+            self.synthesizing = false
+            if let audio {
+                self.pending.append(.wave(audio))
+            } else {
+                self.latency = uiText("请检查外部 TTS 地址、密钥和网络")
+                self.pending.append(.speech(text))
+            }
+            self.playNext()
+        }
+    }
+
     private let standalone = VoiceService()
     var showExpression: (Expression) -> Void = { _ in }
     private static var independentMode: VoiceMode {
@@ -158,6 +189,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     func send(_ pcm: Data) {
         guard mode != .meter, !waiting, !speaking else { return }
         replyFinished = false
+        reader = ReplySpeech.selected(online: online)
         muted = false
         receivedParts = 0
         reacted = false
@@ -172,7 +204,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             }
             return
         }
-        let macVoice = shouldRead && (UserDefaults.standard.object(forKey: "macSpeech") as? Bool ?? true)
+        let macVoice = shouldRead && reader == .hub
         let timer = DispatchWorkItem { [weak self] in self?.stop("语音超时，请重新配对") }
         timeout = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + (macVoice ? 155 : 70), execute: timer)
@@ -189,6 +221,18 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         }
         guard PhoneModel.configured, let config = PhoneModel.read() else {
             receive(.failure, Data(VoiceFailure.invalid.rawValue.utf8))
+            return
+        }
+        if MobilePi.enabled {
+            pi.run(text, endpoint: config, effects: FacePlayer.pushNames) { [weak self] result in
+                guard let self, !self.online, self.waiting else { return }
+                switch result {
+                case .success(let output):
+                    if FacePlayer.pushNames.contains(output.cue) { self.playPiEffect(output.cue) }
+                    self.receive(.reply, Data(output.reply.utf8))
+                case .failure(let error): self.receive(.failure, Data(error.rawValue.utf8))
+                }
+            }
             return
         }
         standalone.answer(text, route: .model(config)) { [weak self] result in
@@ -289,10 +333,12 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             response = String(decoding: data, as: UTF8.self)
             if mode == .chat {
                 if !shouldRead { showReaction() }
-                pending.append(.speech(SpeechPlan.segments(response).joined()))
+                let short = SpeechPlan.segments(response).joined()
+                if shouldRead && !muted && reader == .remote { requestSpeech(short); return }
+                pending.append(.speech(short))
             }
         case .failure:
-            if !synthesizing { response = String(decoding: data, as: UTF8.self) }
+            if !synthesizing { response = uiText(String(decoding: data, as: UTF8.self)) }
             muted = true
             stopReading()
         default: return
@@ -373,6 +419,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             self?.entering = true
         }
         client.onOnline = { [weak self] in
+            self?.pi.cancel()
             self?.standalone.cancel()
             self?.waiting = false
             self?.online = true
@@ -398,6 +445,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     func stop(_ message: String = "已断开") {
         timeout?.cancel()
         waiting = false
+        pi.cancel()
         standalone.cancel()
         link?.onEnd = {}
         link?.close()
@@ -448,21 +496,21 @@ struct ControllerPairingSheet: View {
                     .font(.title2).foregroundStyle(.tint)
                     .frame(width: 44, height: 44).background(.tint.opacity(0.1), in: Circle())
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(phone.status).font(.headline)
-                    Label("Olo Link · " + phone.wifi, systemImage: "wifi").font(.caption).foregroundStyle(.secondary)
+                    Text(uiText(phone.status)).font(.headline)
+                    Label("Olo Link · " + uiText(phone.wifi), systemImage: "wifi").font(.caption).foregroundStyle(.secondary)
                 }
             }
             if phone.active {
                 HStack(spacing: 18) {
                     if phone.online {
-                        Button("选择语音模式", action: voice).buttonStyle(.borderedProminent)
+                        Button(uiText("选择语音模式"), action: voice).buttonStyle(.borderedProminent)
                     }
-                    Button(phone.online ? "断开连接" : "取消配对", role: .destructive) { phone.stop() }
+                    Button(uiText(phone.online ? "断开连接" : "取消配对"), role: .destructive) { phone.stop() }
                 }
             } else {
                 Divider()
                 if phone.devices.isEmpty {
-                    Text(phone.discovery).foregroundStyle(.secondary)
+                    Text(uiText(phone.discovery)).foregroundStyle(.secondary)
                 }
                 ForEach(phone.devices, id: \.self) { endpoint in
                     if case .service(let name, _, _, _) = endpoint {
@@ -476,14 +524,14 @@ struct ControllerPairingSheet: View {
                     }
                 }
                 HStack(spacing: 20) {
-                    Button("重新搜索") { phone.search() }.buttonStyle(.bordered)
-                    Button("系统权限设置") {
+                    Button(uiText("重新搜索")) { phone.search() }.buttonStyle(.bordered)
+                    Button(uiText("系统权限设置")) {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 }
             }
-            Text(phone.online ? "Mac 已接管对话。断开后恢复手机独立配置。" :
-                 "两端加入同一 Wi-Fi，在 Olo Hub 点「开始配对」。选中设备并输入四位码，最后在 Mac 上批准。连接后语音由 Mac 处理，内网传输未加密。")
+            Text(uiText(phone.online ? "Mac 已接管对话。断开后恢复手机独立配置。" :
+                 "两端加入同一 Wi-Fi，在 Olo Hub 点「开始配对」。选中设备并输入四位码，最后在 Mac 上批准。连接后语音由 Mac 处理，内网传输未加密。"))
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }

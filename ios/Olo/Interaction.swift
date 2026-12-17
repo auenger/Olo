@@ -558,7 +558,7 @@ struct InteractionPanel: View {
     var body: some View {
         HStack(spacing: 12) {
             if controls.enabled || controls.cameraNote.hasPrefix("前置相机") {
-                Label(controls.cameraNote, systemImage: "viewfinder")
+                Label(uiText(controls.cameraNote), systemImage: "viewfinder")
                     .font(.caption).foregroundStyle(.white.opacity(0.8))
             }
             if phone.online {
@@ -572,7 +572,7 @@ struct InteractionPanel: View {
                     .frame(width: 44, height: 44)
                     .background(.white.opacity(0.11), in: Circle())
                     .foregroundStyle(.white.opacity(0.85))
-            }.accessibilityLabel("互动设置")
+            }.accessibilityLabel(uiText("互动设置"))
         }
         .disabled(controls.listening || controls.busy)
         .padding(.trailing, 58).padding(.top, 14)
@@ -600,15 +600,15 @@ struct TalkBar: View {
                         .frame(width: 135)
                 }
                 if controls.followingUp {
-                    Text(controls.micNote).foregroundStyle(oloLime)
+                    Text(uiText(controls.micNote)).foregroundStyle(oloLime)
                 } else if phone.synthesizing && !phone.speaking {
-                    Text("正在合成…").foregroundStyle(oloLime)
+                    Text(uiText("正在合成…")).foregroundStyle(oloLime)
                 } else if phone.waiting && !phone.speaking {
-                    Text(phone.transcript.isEmpty ? (phone.online ? "Mac 正在转写…" : "手机正在转写…") : "正在生成回复…").foregroundStyle(oloLime)
+                    Text(uiText(phone.transcript.isEmpty ? (phone.online ? "Mac 正在转写…" : "手机正在转写…") : "正在生成回复…")).foregroundStyle(oloLime)
                 } else if phone.response.isEmpty && phone.transcript.isEmpty {
-                    if !controls.micNote.isEmpty { Text(controls.micNote) }
-                    if controls.wakeListening { Text("唤醒词 · " + controls.wakePhrase).foregroundStyle(oloLime) }
-                    Text(phone.mode == .meter ? "仅本机音量" : (phone.online ? "Mac · 内网明文 · " : "iPhone · ") + phone.mode.rawValue)
+                    if !controls.micNote.isEmpty { Text(uiText(controls.micNote)) }
+                    if controls.wakeListening { Text(uiText("唤醒词 · " + controls.wakePhrase)).foregroundStyle(oloLime) }
+                    Text(uiText(phone.mode == .meter ? "仅本机音量" : (phone.online ? uiText("Mac · 内网明文 · ") : "iPhone · ") + uiText(phone.mode.rawValue)))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -616,19 +616,19 @@ struct TalkBar: View {
             .allowsHitTesting(false)
             if controls.handsFree {
                 Button { controls.endTalk() } label: {
-                    Label(controls.followingUp ? "结束对话" : "取消收音", systemImage: "waveform")
+                    Label(uiText(controls.followingUp ? "结束对话" : "取消收音"), systemImage: "waveform")
                         .font(.footnote.bold()).foregroundStyle(.black)
                         .frame(width: 124, height: 48).background(oloLime, in: Capsule())
                 }
             } else if phone.speaking || phone.synthesizing {
                 Button { phone.stopReading() } label: {
-                    Label("停止朗读", systemImage: "stop.fill")
+                    Label(uiText("停止朗读"), systemImage: "stop.fill")
                         .font(.footnote.bold())
                         .frame(width: 124, height: 48)
                         .background(oloLime.opacity(0.22), in: Capsule())
                 }
             } else {
-                Label(phone.waiting ? "处理中" : controls.listening ? (phone.mode == .meter ? "松开停止" : "松开发送") : "按住说话", systemImage: "mic.fill")
+                Label(uiText(phone.waiting ? "处理中" : controls.listening ? (phone.mode == .meter ? "松开停止" : "松开发送") : "按住说话"), systemImage: "mic.fill")
                 .font(.footnote.bold())
                 .foregroundStyle(controls.listening ? Color.black : .white)
                 .frame(width: 124, height: 48)

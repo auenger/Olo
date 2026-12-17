@@ -4,7 +4,7 @@ struct AgentPanel: View {
     @ObservedObject var monitor: AgentMonitor
     @ObservedObject var host: OloHost
     let colors: Palette
-    @State private var phase = AgentPhase.success
+    @State private var phase = AgentPhase.question
     @State private var sample = ""
     @State private var testing = false
 
@@ -23,29 +23,34 @@ struct AgentPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(isOn: $monitor.enabled) {
-                Label("监听 Codex", systemImage: "terminal").font(.headline)
+                Label(uiText("监听 Codex"), systemImage: "terminal").font(.headline)
+            }
+            Toggle(uiText("仅在需要我操作时提醒"), isOn: $monitor.actionOnly)
+            if monitor.actionOnly {
+                Text(uiText("只有等待回答和请求授权会推送到手机。其他事件仅显示在 Mac 上。"))
+                    .font(.callout).foregroundStyle(colors.secondary)
             }
             HStack {
                 Circle().fill(monitor.lastEvent == nil ? colors.secondary : colors.firefly).frame(width: 7, height: 7)
                 if !host.apiStatus.hasPrefix("http") {
-                    Text("请在「主动控制」开启本机 HTTP API")
+                    Text(uiText("请在「主动控制」开启本机 HTTP API"))
                 } else if !monitor.enabled {
-                    Text("监听已关闭")
+                    Text(uiText("监听已关闭"))
                 } else if let time = monitor.lastEvent {
-                    Text("最近收到事件 · " + time.formatted(date: .omitted, time: .standard))
+                    Text(uiText("最近收到事件 · " + time.formatted(date: .omitted, time: .standard)))
                 } else {
-                    Text("等待事件 · 首次使用请在 Codex 设置的 Hooks 中信任 Olo")
+                    Text(uiText("等待事件 · 首次使用请在 Codex 设置的 Hooks 中信任 Olo"))
                 }
             }.font(.callout).foregroundStyle(colors.secondary)
             HStack {
-                Text("最近任务").font(.headline)
+                Text(uiText("最近任务")).font(.headline)
                 Spacer()
                 if !monitor.records.isEmpty {
-                    Button("清空记录") { monitor.clear() }.buttonStyle(.plain).foregroundStyle(colors.secondary)
+                    Button(uiText("清空记录")) { monitor.clear() }.buttonStyle(.plain).foregroundStyle(colors.secondary)
                 }
             }
             if monitor.records.isEmpty {
-                Text("按项目和对话轮次显示进度。授权请求仅提醒，仍需在 Codex 中确认。")
+                Text(uiText("按项目和对话轮次显示进度。授权请求仅提醒，仍需在 Codex 中确认。"))
                     .font(.callout).foregroundStyle(colors.body)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     .background(colors.raised, in: RoundedRectangle(cornerRadius: 12))
@@ -58,11 +63,11 @@ struct AgentPanel: View {
                                     Text(row.project).fontWeight(.semibold).lineLimit(1)
                                     Text(String(row.turn.suffix(6))).font(.caption.monospaced()).foregroundStyle(colors.secondary)
                                     Spacer()
-                                    Text(row.phase.rawValue).foregroundStyle(row.phase == .approval || row.phase == .attention ? colors.spark : colors.firefly)
+                                    Text(uiText(row.phase.rawValue)).foregroundStyle(row.phase == .approval || row.phase == .question || row.phase == .attention ? colors.spark : colors.firefly)
                                     Text(row.updated, style: .time).foregroundStyle(colors.secondary)
                                 }
-                                Text(row.note).textSelection(.enabled)
-                                Text([row.summaryNote, row.delivery].filter { !$0.isEmpty }.joined(separator: " · "))
+                                Text(uiText(row.note)).textSelection(.enabled)
+                                Text(uiText([row.summaryNote, row.delivery].filter { !$0.isEmpty }.joined(separator: " · ")))
                                     .font(.caption).foregroundStyle(colors.secondary)
                             }
                             Divider()
@@ -73,9 +78,9 @@ struct AgentPanel: View {
                 .background(colors.raised, in: RoundedRectangle(cornerRadius: 12))
             }
             HStack {
-                Toggle("本地 Qwen 口语摘要", isOn: $monitor.summarize)
+                Toggle(uiText("本地 Qwen 口语摘要"), isOn: $monitor.summarize)
                 Spacer()
-                Button(testing ? "正在生成…" : "测试摘要") {
+                Button(uiText(testing ? "正在生成…" : "测试摘要")) {
                     testing = true
                     Task {
                         let result = await AgentSummary.generate(AgentSummary.example)
@@ -84,34 +89,35 @@ struct AgentPanel: View {
                     }
                 }.disabled(testing || !monitor.summarize)
             }
-            if !sample.isEmpty { Text(sample).foregroundStyle(colors.firefly) }
-            Text("通过本机 Magpie 压缩最终回复。关闭或失败时只提醒本轮结束。任务记录只保存在内存中。")
+            if !sample.isEmpty { Text(uiText(sample)).foregroundStyle(colors.firefly) }
+            Text(uiText("通过本机 Magpie 压缩最终回复。任务记录只保存在内存中。"))
                 .font(.callout).foregroundStyle(colors.secondary)
             colors.line.frame(height: 1)
-            Text("按事件设置通知").font(.headline)
-            Picker("事件", selection: $phase) {
-                ForEach(AgentPhase.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+            Text(uiText("按事件设置通知")).font(.headline)
+            Picker(uiText("事件"), selection: $phase) {
+                ForEach(AgentPhase.allCases, id: \.self) { item in Text(uiText(item.rawValue)).tag(item) }
             }
-            Picker("手机通知", selection: Binding(get: {
+            Picker(uiText("手机通知"), selection: Binding(get: {
                 rule.wrappedValue.speak ? 2 : rule.wrappedValue.text ? 1 : 0
             }, set: { value in
                 rule.wrappedValue.text = value != 0
                 rule.wrappedValue.speak = value == 2
             })) {
-                Text("关闭").tag(0)
-                Text("文字").tag(1)
-                Text("文字和播报").tag(2)
-            }.pickerStyle(.segmented)
-            Picker("附加动效", selection: rule.effect) {
-                Text("无").tag("")
-                ForEach(effects, id: \.self) { name in Text(name).tag(name) }
+                Text(uiText("关闭")).tag(0)
+                Text(uiText("文字")).tag(1)
+                Text(uiText("文字和播报")).tag(2)
+            }.pickerStyle(.segmented).disabled(!monitor.allows(phase))
+            Picker(uiText("附加动效"), selection: rule.effect) {
+                Text(uiText("无")).tag("")
+                ForEach(effects, id: \.self) { name in Text(uiText(name)).tag(name) }
             }
-            Text("动效可以单独触发。手机需在眼睛画面，语音需要开启「朗读回复」。")
+            .disabled(!monitor.allows(phase))
+            Text(uiText("动效可以单独触发。手机需在眼睛画面，语音需要开启「朗读回复」。"))
                 .font(.callout).foregroundStyle(colors.secondary)
             HStack {
-                Button("恢复此项默认值") { monitor.rules[phase] = phase.initial }.buttonStyle(ActionStyle(primary: false))
+                Button(uiText("恢复此项默认值")) { monitor.rules[phase] = phase.initial }.buttonStyle(ActionStyle(primary: false))
                 Spacer()
-                Text(host.summary).foregroundStyle(colors.secondary)
+                Text(uiText(host.summary)).foregroundStyle(colors.secondary)
             }
         }
         .toggleStyle(.switch)

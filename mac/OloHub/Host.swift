@@ -83,9 +83,7 @@ final class OloHost: ObservableObject {
                 // Prepare near expiry, so a long timer does not keep the model hot.
                 try? await Task.sleep(nanoseconds: UInt64(max(0, seconds - 20)) * 1_000_000_000)
                 guard !Task.isCancelled, self?.timerID == id, self?.turn.busy == false else { return }
-                await self?.warming?.value
-                guard !Task.isCancelled else { return }
-                let data = await IndexTTS.generate(action.message)
+                let data = await IndexTTS.generate(action.message, warm: self?.warming)
                 guard !Task.isCancelled, self?.timerID == id else { return }
                 self?.preparedWave = data
             }
@@ -136,9 +134,7 @@ final class OloHost: ObservableObject {
         pushJob = Task { @MainActor [weak self, weak peer] in
             var wave = wave
             if command.spoken && !prepared {
-                await self?.warming?.value
-                guard !Task.isCancelled else { return }
-                wave = await IndexTTS.generate(command.message)
+                wave = await IndexTTS.generate(command.message, warm: self?.warming)
             }
             guard let self, self.pushID == id, let peer, self.peer === peer else { return }
             guard whileValid() else { self.finishPush(410, "任务状态已改变，已撤销提醒"); return }
@@ -415,6 +411,9 @@ final class OloHost: ObservableObject {
         synthesis = nil
         if source == nil || !fromPhone { clearTurn() } else { playback.stop() }
         fromPhone = source != nil
+        #if !SMOKE
+        voice.piMemory = fromPhone ? .shared : nil
+        #endif
         let name = route
         let start = ProcessInfo.processInfo.systemUptime
         var recognized = start

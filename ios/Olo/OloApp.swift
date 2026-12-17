@@ -13,6 +13,7 @@ struct OloApp: App {
 }
 
 struct FaceView: View {
+    @AppStorage(InterfaceLanguage.key) private var language = "system"
     @Environment(\.displayScale) private var scale
     @Environment(\.scenePhase) private var phase
     @StateObject private var controls = Interaction()
@@ -55,14 +56,14 @@ struct FaceView: View {
                             ? "\(Int((controls.effectiveInterval * 1000).rounded())) ms" : (controls.enabled ? "重试" : "关")
                         let mic = controls.listening ? "收音" : controls.wakeListening ? "监听" :
                             (controls.micHealth.retryAt != nil ? "重试" : controls.wakeEnabled ? "暂停" : "关")
-                        Text("目标 \(Int(fps)) FPS · 相机 \(camera) · 麦克风 \(mic)")
+                        Text(uiText("目标 \(Int(fps)) FPS · 相机 \(camera) · 麦克风 \(mic)"))
                             .font(.system(size: 10).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.42))
                             .padding(.leading, 58).padding(.bottom, 22)
                     }.allowsHitTesting(false)
                 }
             }
-            .accessibilityHint(controls.visible ? "轻点切换表情，拖动引导视线，长按重播启动动画" : "轻点显示控件")
+            .accessibilityHint(uiText(controls.visible ? "轻点切换表情，拖动引导视线，长按重播启动动画" : "轻点显示控件"))
         }
         .overlay {
             ZStack {
@@ -73,7 +74,7 @@ struct FaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .opacity(controls.dimControls ? 0.45 : 1)
                 FloatingReply(controls: controls)
-            }
+            }.id(language)
             .animation(.easeInOut(duration: 0.2), value: controls.dimControls)
             .allowsHitTesting(controls.visible && phase == .active && !controls.expanded)
             .accessibilityHidden(!controls.visible)
@@ -85,11 +86,12 @@ struct FaceView: View {
         .overlay {
             if controls.expanded {
                 OloSettings(controls: controls, player: player)
+                    .id(language)
                     .contentShape(Rectangle())
             }
         }
         .overlay(alignment: .top) {
-            CountdownDisplay().allowsHitTesting(false)
+            CountdownDisplay().id(language).allowsHitTesting(false)
         }
         .onAppear {
             OloPhone.shared.preparePush = { [weak face = player, weak ui = controls] command in
@@ -97,6 +99,9 @@ struct FaceView: View {
                 face.interruptIdle()
                 if let name = command.reaction { face.playPush(name) }
                 return true
+            }
+            OloPhone.shared.playPiEffect = { [weak face = player, weak ui = controls] name in
+                if ui?.expanded == false { face?.playPush(name) }
             }
             OloPhone.shared.onReaction = { [weak face = player, weak ui = controls] cue in
                 guard ui?.expanded == false else { return }
@@ -140,7 +145,7 @@ private struct FaceSurface: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Olo，" + player.animation.expression.rawValue)
+        .accessibilityLabel(uiText("Olo，") + uiText(player.animation.expression.rawValue))
     }
 }
 
@@ -164,7 +169,7 @@ private struct CountdownDisplay: View {
                                 .rotationEffect(.degrees(-90))
                         }.frame(width: 16, height: 16)
                     }
-                    Text(finished ? "时间到" : OloCountdown.label(seconds))
+                    Text(uiText(finished ? "时间到" : OloCountdown.label(seconds)))
                         .font(.system(.callout, design: .rounded).weight(.semibold).monospacedDigit())
                 }
                 .foregroundStyle(tint)
@@ -172,7 +177,7 @@ private struct CountdownDisplay: View {
                 .background(.black.opacity(0.9), in: Capsule())
                 .overlay { Capsule().strokeBorder(tint.opacity(finished ? 1 : 0.28)) }
                 .padding(.top, 14)
-                .accessibilityLabel(finished ? "倒计时结束" : "倒计时剩余 \(seconds) 秒")
+                .accessibilityLabel(uiText(finished ? "倒计时结束" : "倒计时剩余 \(seconds) 秒"))
             }
         }
     }

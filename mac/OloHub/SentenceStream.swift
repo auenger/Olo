@@ -10,7 +10,6 @@ final class SentenceStream {
     }
 
     private let emit: (Event) -> Void
-    private let warm: Task<Void, Never>?
     private let generate: (String) async -> Data?
     private var job: Task<Void, Never>?
     private var parts: [String] = []
@@ -20,10 +19,15 @@ final class SentenceStream {
     private var closed = false
     private let start = ProcessInfo.processInfo.systemUptime
 
-    init(warm: Task<Void, Never>?, generate: @escaping (String) async -> Data? = IndexTTS.generate,
+    init(warm: Task<Void, Never>?, generate: ((String) async -> Data?)? = nil,
          emit: @escaping (Event) -> Void) {
-        self.warm = warm
-        self.generate = generate
+        self.generate = { text in
+            if let generate {
+                await warm?.value
+                return await generate(text)
+            }
+            return await IndexTTS.generate(text, warm: warm)
+        }
         self.emit = emit
     }
 
@@ -51,8 +55,7 @@ final class SentenceStream {
             return
         }
         let text = parts[delivered]
-        job = Task { @MainActor [weak self, warm, generate] in
-            await warm?.value
+        job = Task { @MainActor [weak self, generate] in
             guard !Task.isCancelled else { return }
             let data = await generate(text)
             guard let self, !self.closed, !Task.isCancelled else { return }

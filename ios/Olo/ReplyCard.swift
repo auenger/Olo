@@ -11,17 +11,17 @@ struct ReplyCard: View {
             if expanded {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text("本次对话").font(.headline)
+                        Text(uiText("本次对话")).font(.headline)
                         Spacer()
                         Button { expanded = false } label: {
                             Image(systemName: "xmark").frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
-                        }.accessibilityLabel("收起对话")
+                        }.accessibilityLabel(uiText("收起对话"))
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             messages
-                            if !latency.isEmpty { Text(latency).font(.caption).foregroundStyle(.secondary) }
+                            if !latency.isEmpty { Text(uiText(latency)).font(.caption).foregroundStyle(.secondary) }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 10)
@@ -39,7 +39,7 @@ struct ReplyCard: View {
                         .contentShape(Rectangle())
                 }
                 .opacity(0.46)
-                .accessibilityHint("展开本次完整对话")
+                .accessibilityHint(uiText("展开本次完整对话"))
             }
         }
         .buttonStyle(.plain)
@@ -57,12 +57,12 @@ struct ReplyCard: View {
         let tint = name == "你" ? Color.white.opacity(0.8) : Color(red: 0.79, green: 0.87, blue: 0.47)
         if expanded {
             VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.caption.bold()).foregroundStyle(tint)
+                Text(uiText(name)).font(.caption.bold()).foregroundStyle(tint)
                 Text(text).font(.body).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
             }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(name).fontWeight(.semibold).foregroundStyle(tint).fixedSize()
+                Text(uiText(name)).fontWeight(.semibold).foregroundStyle(tint).fixedSize()
                 Text(text.prefix(160).replacingOccurrences(of: "\n", with: " "))
                     .foregroundStyle(.white).lineLimit(lines)
             }

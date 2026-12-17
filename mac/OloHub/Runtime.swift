@@ -102,6 +102,7 @@ final class PiRuntime {
     private var partial: ((String) -> Void)?
     private var draft = ""
     private var requestID = ""
+    private var contextID: UUID?
 
     func cancelPending() {
         if completion != nil { close() }
@@ -124,8 +125,10 @@ final class PiRuntime {
         }
     }
 
-    func run(_ text: String, model: String, partial: ((String) -> Void)?, completion: @escaping (Result<String, VoiceFailure>) -> Void) {
-        if self.model != model || self.completion != nil { close() }
+    func run(_ text: String, model: String, memory: PiMemory? = nil, partial: ((String) -> Void)?, completion: @escaping (Result<String, VoiceFailure>) -> Void) {
+        if self.model != model || self.completion != nil || contextID != memory?.revision { close() }
+        let fresh = process == nil
+        contextID = memory?.revision
         if process == nil {
             guard let binary = RuntimePath.executable("pi") else { return completion(.failure(.missingPi)) }
             let task = Process(), stdin = Pipe(), stdout = Pipe()
@@ -169,12 +172,18 @@ final class PiRuntime {
             }
         }
         requestID = UUID().uuidString
-        self.completion = completion
+        self.completion = { result in
+            if case .success(let raw) = result {
+                memory?.record(text, reply: Reaction.extract(raw).text, model: model)
+            }
+            completion(result)
+        }
         self.partial = partial
         draft = ""
         reply = ""
         do {
-            let command = ["id": requestID, "type": "prompt", "message": text]
+            let message = fresh ? memory?.prompt(text, model: model) ?? text : text
+            let command = ["id": requestID, "type": "prompt", "message": message]
             let line = try JSONEncoder().encode(command) + Data([10])
             try input?.write(contentsOf: line)
         } catch { failed() }

@@ -12,7 +12,7 @@ enum ControllerPage: String, CaseIterable {
 
 extension OloHost {
     var summary: String {
-        if online { return "已连接 iPhone" }
+        if online { return "手机已连接" }
         if awaitingApproval { return "等待 Mac 批准" }
         if code != nil { return "等待输入配对码" }
         return active ? "配对中" : "未连接"
@@ -34,6 +34,7 @@ struct MainWindow: View {
     @Binding var showMenuIcon: Bool
     @ObservedObject var delegate: AppDelegate
     @FocusState private var focusedPage: ControllerPage?
+    @AppStorage(InterfaceLanguage.key) private var language = "system"
     @AppStorage("appearance") private var appearance = Appearance.system
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var scheme
@@ -45,13 +46,13 @@ struct MainWindow: View {
             colors.line.frame(width: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text(delegate.page.rawValue)
+                    Text(uiText(delegate.page.rawValue))
                         .font(.system(size: 25, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
                     if delegate.page == .devices {
                         DevicePanel(host: host, colors: colors)
                         if host.online {
-                            Button("查看语音与 Agent") { delegate.page = .voice }
+                            Button(uiText("查看语音与 Agent")) { delegate.page = .voice }
                                 .buttonStyle(ActionStyle(primary: false))
                         }
                     } else if delegate.page == .push {
@@ -97,7 +98,7 @@ struct MainWindow: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: item.symbol).font(.system(size: 15)).frame(width: 18)
-                        Text(item.rawValue).font(.system(size: 13, weight: selected ? .medium : .regular))
+                        Text(uiText(item.rawValue)).font(.system(size: 13, weight: selected ? .medium : .regular))
                     }
                     .foregroundStyle(selected || focusedPage == item ? colors.text : colors.body)
                     .padding(.horizontal, 13)
@@ -117,13 +118,13 @@ struct MainWindow: View {
                 HStack(spacing: 9) {
                     Circle().fill(host.online ? colors.firefly : colors.secondary)
                         .frame(width: 7, height: 7)
-                    Text(host.summary).font(.callout)
+                    Text(uiText(host.summary)).font(.callout)
                 }
                 .foregroundStyle(colors.body)
                 .padding(14)
             }
             .buttonStyle(.plain)
-            .help("查看设备连接")
+            .help(uiText("查看设备连接"))
         }
         .padding(.horizontal, 12).padding(.bottom, 8)
         .frame(width: 182)
@@ -133,11 +134,21 @@ struct MainWindow: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack {
-                Text("外观").font(.headline)
+                Label(uiText("语言"), systemImage: "globe").font(.headline)
                 Spacer()
-                Picker("外观", selection: $appearance) {
+                Picker(uiText("语言"), selection: $language) {
+                    Text(uiText("跟随系统")).tag("system")
+                    Text("简体中文").tag("zh")
+                    Text("English").tag("en")
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 250)
+            }
+            colors.line.frame(height: 1)
+            HStack {
+                Text(uiText("外观")).font(.headline)
+                Spacer()
+                Picker(uiText("外观"), selection: $appearance) {
                     ForEach(Appearance.allCases, id: \.self) { mode in
-                        Text(mode.title).tag(mode)
+                        Text(uiText(mode.title)).tag(mode)
                     }
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(width: 204)
@@ -145,18 +156,19 @@ struct MainWindow: View {
             colors.line.frame(height: 1)
             Toggle(isOn: $showMenuIcon) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("在菜单栏显示 Olo Hub").font(.headline)
-                    Text("快速查看连接状态、打开主窗口或测试表情。")
+                    Text(uiText("在菜单栏显示 Olo Hub")).font(.headline)
+                    Text(uiText("快速查看连接状态、打开主窗口或测试表情。"))
                         .foregroundStyle(colors.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .toggleStyle(.switch).tint(colors.switchOn)
-            .accessibilityLabel("在菜单栏显示 Olo Hub")
+            .accessibilityLabel(uiText("在菜单栏显示 Olo Hub"))
             colors.line.frame(height: 1)
-            Text("关闭窗口后，连接会继续保持。点击 Dock 图标可重新打开窗口。")
+            Text(uiText("关闭窗口后，连接会继续保持。点击 Dock 图标可重新打开窗口。"))
                 .foregroundStyle(colors.body)
-            Button("语音与 Agent 设置") { delegate.page = .voice }
+            MemoryPanel(memory: .shared, colors: colors, busy: host.turn.busy)
+            Button(uiText("语音与 Agent 设置")) { delegate.page = .voice }
                 .buttonStyle(ActionStyle(primary: false))
         }
     }
@@ -174,22 +186,22 @@ private struct DevicePanel: View {
                     .frame(width: 42, height: 42)
                     .background(colors.chip, in: Circle())
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("iPhone").font(.system(size: 16, weight: .semibold))
-                    Text(host.active ? host.summary : host.status)
+                    Text(uiText("手机")).font(.system(size: 16, weight: .semibold))
+                    Text(uiText(host.active ? host.summary : host.status))
                         .foregroundStyle(colors.body)
                 }
                 Spacer(minLength: 0)
                 if !host.active {
-                    Button("开始配对") { host.start() }.buttonStyle(ActionStyle(primary: true))
+                    Button(uiText("开始配对")) { host.start() }.buttonStyle(ActionStyle(primary: true))
                 }
             }
             if host.active {
                 colors.line.frame(height: 1)
                 if host.online {
-                    Label(host.turn.status, systemImage: "waveform")
-                    Text(host.warmStatus).font(.caption).foregroundStyle(colors.secondary)
+                    Label(uiText(host.turn.status), systemImage: "waveform")
+                    Text(uiText(host.warmStatus)).font(.caption).foregroundStyle(colors.secondary)
                 } else {
-                    Text(host.status).textSelection(.enabled)
+                    Text(uiText(host.status)).textSelection(.enabled)
                 }
                 if let code = host.code {
                     Text(verbatim: code)
@@ -197,15 +209,15 @@ private struct DevicePanel: View {
                         .tracking(8)
                         .frame(maxWidth: .infinity)
                         .privacySensitive()
-                        .accessibilityLabel("配对码 " + code.map(String.init).joined(separator: " "))
+                        .accessibilityLabel(uiText("配对码 " + code.map(String.init).joined(separator: " ")))
                 }
                 HStack(spacing: 10) {
                     if host.online {
-                        Button("测试表情") { host.testEyes() }.buttonStyle(ActionStyle(primary: true))
+                        Button(uiText("测试表情")) { host.testEyes() }.buttonStyle(ActionStyle(primary: true))
                     } else if host.awaitingApproval {
-                        Button("允许配对") { host.approve() }.buttonStyle(ActionStyle(primary: true))
+                        Button(uiText("允许配对")) { host.approve() }.buttonStyle(ActionStyle(primary: true))
                     }
-                    Button(host.online ? "断开连接" : "取消配对") { host.stop() }
+                    Button(uiText(host.online ? "断开连接" : "取消配对")) { host.stop() }
                         .buttonStyle(ActionStyle(primary: false))
                 }
             }
@@ -215,18 +227,18 @@ private struct DevicePanel: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(colors.line))
 
         if host.online {
-            note("在 iPhone 设置选择转写或对话。音频和文字未加密，仅限可信内网测试。")
+            note("在手机设置选择转写或对话。音频和文字未加密，仅限可信内网测试。")
         } else if host.code != nil {
             note("保留开头的 0，在出码后 90 秒内完成输入和批准。遇到陌生请求，请取消配对。")
         } else {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Olo Link 配对步骤").font(.headline)
-                step("1", "将 Mac 和 iPhone 接入同一局域网，允许本地网络访问。")
-                step("2", "在 Mac 开始配对。打开 iPhone 的 Olo 设置，点「连接 Mac」，选择上方显示的名称。")
-                step("3", "在 iPhone 输入四位配对码，点「确认」，再回到 Mac 批准。")
+                Text(uiText("Olo Link 配对步骤")).font(.headline)
+                step("1", "将 Mac 和手机接入同一局域网，允许本地网络访问。")
+                step("2", "在 Mac 开始配对。打开手机的 Olo 设置，点「连接 Mac」，选择上方显示的名称。")
+                step("3", "在手机输入四位配对码，点「确认」，再回到 Mac 批准。")
             }
             colors.line.frame(height: 1)
-            note("仅在手动开始后开放发现，最长 2 分钟。一次只能连接一台 iPhone。")
+            note("仅在手动开始后开放发现，最长 2 分钟。一次只能连接一台手机。")
         }
     }
 
@@ -234,13 +246,13 @@ private struct DevicePanel: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(number).font(.system(size: 12, weight: .medium))
                 .frame(width: 22, height: 22).background(colors.line, in: Circle())
-            Text(title).lineSpacing(3).foregroundStyle(colors.body)
+            Text(uiText(title)).lineSpacing(3).foregroundStyle(colors.body)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func note(_ text: String) -> some View {
-        Label(text, systemImage: "info.circle")
+        Label(uiText(text), systemImage: "info.circle")
             .font(.callout).foregroundStyle(colors.secondary)
     }
 }

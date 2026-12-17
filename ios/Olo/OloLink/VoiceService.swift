@@ -21,6 +21,7 @@ enum VoiceFailure: String, Error {
 final class VoiceService {
     #if os(macOS)
     private let pi = PiRuntime()
+    var piMemory: PiMemory?
     #if SMOKE
     var piPID: Int32? { pi.pid }
     #endif
@@ -131,7 +132,7 @@ final class VoiceService {
         DispatchQueue.main.asyncAfter(deadline: .now() + 46, execute: timeout)
         switch route {
         #if os(macOS)
-        case .pi(let model): pi.run(text, model: model, partial: partial, completion: done)
+        case .pi(let model): pi.run(text, model: model, memory: piMemory, partial: partial, completion: done)
         case .codex: codex.run(text, completion: done)
         #endif
         case .model(let config):

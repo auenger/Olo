@@ -20,7 +20,7 @@ import AppKit
                         Text("Give your AI a face.").font(.system(size: 33, weight: .medium, design: .rounded))
                         HStack(spacing: 12) {
                             Circle().fill(lime).frame(width: 9, height: 9)
-                            Text("iPhone  +  Mac").font(.system(size: 19, weight: .medium, design: .monospaced))
+                            Text("iPhone  ·  Android  ·  Mac").font(.system(size: 19, weight: .medium, design: .monospaced))
                         }.foregroundStyle(lime).padding(.top, 18)
                     }.foregroundStyle(Color(white: 0.97)).frame(width: 400, alignment: .leading)
                     EyeCanvas(frame: frame, scale: 2).frame(width: size.width, height: size.height)

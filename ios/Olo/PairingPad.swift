@@ -28,19 +28,19 @@ struct PairingPad: View {
                     .font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(.secondary)
                 HStack {
-                    Text("输入配对码").font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(uiText("输入配对码")).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     Button { reveal.toggle() } label: {
                         Image(systemName: reveal ? "eye.slash" : "eye")
                             .frame(width: 40, height: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                    .accessibilityLabel(reveal ? "隐藏配对码" : "显示配对码")
+                    .accessibilityLabel(uiText(reveal ? "隐藏配对码" : "显示配对码"))
                 }
                 HStack(spacing: 6) {
                     ForEach(0..<4, id: \.self) { i in
                         let filled = i < code.digits.count
                         let active = i == code.digits.count
-                        Text(filled ? (reveal ? String(Array(code.digits)[i]) : "●") : "")
+                        Text(uiText(filled ? (reveal ? String(Array(code.digits)[i]) : "●") : ""))
                             .font(.system(size: reveal ? 22 : 12, weight: .medium, design: .rounded))
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
@@ -51,11 +51,11 @@ struct PairingPad: View {
                 }
                 .privacySensitive()
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("已输入 \(code.digits.count) 位，共 4 位")
-                Text("输入 Mac 上的 4 位数字，保留开头的 0。")
+                .accessibilityLabel(uiText("已输入 \(code.digits.count) 位，共 4 位"))
+                Text(uiText("输入 Mac 上的 4 位数字，保留开头的 0。"))
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("取消配对", role: .destructive, action: cancel).frame(minHeight: 44)
+                Button(uiText("取消配对"), role: .destructive, action: cancel).frame(minHeight: 44)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             NumberPad(code: $code, submit: submit)
@@ -78,10 +78,10 @@ struct NumberPad: View {
             HStack(spacing: 8) {
                 Button { code.delete() } label: { Image(systemName: "delete.left") }
                     .buttonStyle(KeyStyle()).disabled(code.digits.isEmpty)
-                    .accessibilityLabel("删除上一位")
+                    .accessibilityLabel(uiText("删除上一位"))
                 digit(0)
                 Button { if code.complete { submit() } } label: {
-                    Text("确认").font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(uiText("确认")).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
                 }.buttonStyle(KeyStyle(confirm: true)).disabled(!code.complete)
             }
         }

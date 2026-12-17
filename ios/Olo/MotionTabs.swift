@@ -16,7 +16,7 @@ struct MotionTabs: View {
                 Button {
                     selection = category
                 } label: {
-                    Text(category.rawValue)
+                    Text(uiText(category.rawValue))
                         .font(.subheadline.weight(selected ? .semibold : .regular))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)

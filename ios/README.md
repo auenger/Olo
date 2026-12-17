@@ -1,6 +1,6 @@
 # Olo · iPhone
 
-原生 SwiftUI，iPhone 横屏，最低 iOS 17。用 Xcode 16 或更新版本直接打开 `Olo.xcodeproj`，选择 **Olo** scheme。工程采用 Xcode 同步文件夹，无需生成脚本、第三方依赖或密钥。眼睛可离线运行，默认不开启相机、麦克风，也不会在启动时弹出权限请求。
+原生 SwiftUI，iPhone 横屏，最低 iOS 17。用 Xcode 16 或更新版本直接打开 `Olo.xcodeproj`，选择 **Olo** scheme。工程采用 Xcode 同步文件夹，内置已打包的 Pi 核心，首次运行无需额外下载依赖或填写密钥。眼睛可离线运行，默认不开启相机、麦克风，也不会在启动时弹出权限请求。
 
 ## 操作
 
@@ -12,7 +12,7 @@
 
 ## 横屏设置
 
-点齿轮打开双栏设置，左边常驻动态眼睛预览，右边随选项切换。设置跟随系统浅色和深色外观。
+点齿轮打开双栏设置，左侧提供可滚动导航，空间充足时显示动态眼睛预览，右边随选项切换。设置跟随系统浅色和深色外观。
 
 - **眼睛外观**　点选柔和、全息、经典、霓虹、极简、复古。向下滚动可调眼睛大小、环宽、色边、残影、光晕、彩虹光泽、亮边、高光和扫描线。自动保存，点「恢复柔和」回到 iPhone 初始样式。支持复制和粘贴 Android 的 OLO-EYES 外观码，柔和模式的减闪参数只在 iPhone 上生效。
 - **互动与动效**　控制人脸跟随、待机动效，按分类点选动作可直接回到主画面播放。本次运行中重新打开设置会保留上次选择的分类。
@@ -51,7 +51,9 @@
 
 未配对时，打开「语音对话」。默认只测本机音量。切换到「仅转写」可测试 iPhone 中文本机识别。首次使用须允许麦克风和语音识别，每次授权完成后重新按住。系统缺少离线资源时会提示失败，不降级为云端识别。
 
-独立模式选「模型对话」后，手机可直接响应“现在几点了”“今天星期几”“切换到开心表情”。其他问题需在下方填写 OpenAI 兼容地址、模型 ID 和可选 API Key，点「保存并测试」。支持 HTTPS 根地址、带 /v1 的基础地址或完整 /chat/completions 地址。可信内网允许本地 HTTP 地址，文字与凭据可能明文传输。密钥仅存本机钥匙串，修改地址后需重新填写，留空保存会删除。单轮请求只向模型发送文字。
+独立模式选「模型对话」后，手机可直接响应“现在几点了”“今天星期几”“切换到开心表情”。其他问题需在下方填写 OpenAI 兼容地址、模型 ID 和可选 API Key，点「保存并测试」。支持 HTTPS 根地址、带 /v1 的基础地址或完整 /chat/completions 地址。可信内网允许本地 HTTP 地址，文字与凭据可能明文传输。密钥仅存本机钥匙串，修改地址后需重新填写，留空保存会删除。
+
+「Pi 助手」默认使用精简 Pi Agent Core，模型仍需在「语音对话」中配置。独立对话会将人格、手填记忆、摘要和近期问答发给所选模型。可选 4、8、12、20 轮自动摘要，文本较长时会提前摘要。切换模型或服务地址后不沿用旧会话，手填记忆仍会发送。点「新对话」可清空历史和摘要。配对后改用 Mac 的会话，手机历史不随配对传给 Hub。
 
 Mac 开始配对 → 手机「连接 Mac」→ 在内置九宫格输入四位码并确认（保留前导零，不弹系统键盘） → Mac 允许配对。连接后自动切换到 Mac 的「模型对话」。手机只收音、显示和朗读，Mac 做识别和 Agent 调用，也能选择「Mac 转写」。断开后恢复手机原来的独立模式，没有重发。两端模型配置相互独立。
 
@@ -65,7 +67,9 @@ Mac 开始配对 → 手机「连接 Mac」→ 在内置九宫格输入四位码
 
 打开唤醒后前台麦克风保持活动。先测音量，声音超过阈值时才启动一小段设备端中文识别。等待唤醒的缓冲区只用于手机本机识别，唤醒后另起一次收音。设置、处理和朗读期间暂停监听，退出前台、音频中断、睡眠、Mac 断开后关闭。真实环境中可能误触或漏识别，尤其在电视声、音乐或多人说话时。
 
-独立模式使用手机系统朗读。连接 Olo Hub 后，未设置过朗读来源时默认使用 IndexTTS。可以在「语音对话 → 模型对话」关闭 Mac 合成或朗读。等待时眼睛会转动、轻轻倾斜并自然眨眼。自动收音后控件半透明，轻点眼睛恢复亮度。左上角用 11 点小字淡显一行问题和最多两行回答，点开可滚动查看完整问答和首句起播计时，点关闭或眼睛收起。音频按序排队，合成失败时只用系统语音补读未生成的内容。合成、播放、句间等待时暂停收音，点「停止朗读」取消队列。
+「语音播报」分别配置手机独立和配对后的回复来源。独立时默认系统朗读，配对后默认 Mac IndexTTS。两种模式都可选外部 TTS，使用 IndexTTS 的 /synthesize 或 OpenAI 兼容的 /v1/audio/speech 接口。使用手机可访问的地址，127.0.0.1 指手机自身。试听和合成会向该服务发送文字，提供商可能收费。主动推送优先播放 Hub 附带的音频。
+
+等待时眼睛会转动、轻轻倾斜并自然眨眼。自动收音后控件半透明，轻点眼睛恢复亮度。左上角用 11 点小字淡显一行问题和最多两行回答，点开可滚动查看完整问答和首句起播计时，点关闭或眼睛收起。音频按序排队，合成失败时只用系统语音补读未生成的内容。合成、播放、句间等待时暂停收音，点「停止朗读」取消队列。
 
 Mac 的[主动控制](../mac/CONTROL.md)可以在手机空闲时推送文字、语音和临时动效。手机回到眼睛画面后保持前台，开启「朗读回复」可接收语音。主动推送独立于 Pi 回复，不会触发接话。
 
@@ -112,13 +116,13 @@ xcrun swiftc Olo/OloLink/Reaction.swift Olo/OloEyes/EyeLook.swift Olo/OloEyes/An
   Checks/Preview.swift -o /tmp/OloCheck
 /tmp/OloCheck
 
-xcrun swiftc Olo/MotionTabs.swift Checks/MotionTabsCheck.swift -o /tmp/OloTabsCheck
+xcrun swiftc Olo/OloLink/InterfaceLanguage.swift Olo/MotionTabs.swift Checks/MotionTabsCheck.swift -o /tmp/OloTabsCheck
 /tmp/OloTabsCheck
 
-swiftc Olo/ReplyCard.swift Checks/ReplyCardCheck.swift -o /tmp/OloReplyCheck
+swiftc Olo/OloLink/InterfaceLanguage.swift Olo/ReplyCard.swift Checks/ReplyCardCheck.swift -o /tmp/OloReplyCheck
 /tmp/OloReplyCheck
 
-swiftc Olo/PairingPad.swift Checks/PairingPadCheck.swift -o /tmp/OloPairingCheck
+swiftc Olo/OloLink/InterfaceLanguage.swift Olo/PairingPad.swift Checks/PairingPadCheck.swift -o /tmp/OloPairingCheck
 /tmp/OloPairingCheck
 
 swiftc Olo/{WakeLogic,WakeListener,Tracking}.swift Checks/WakeCheck.swift -o /tmp/OloWakeCheck

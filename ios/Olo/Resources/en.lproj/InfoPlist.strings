@@ -1,0 +1,4 @@
+"NSCameraUsageDescription" = "Olo uses the front camera to follow faces on this device. Images are not saved or uploaded.";
+"NSLocalNetworkUsageDescription" = "Pair Olo and Olo Hub on your local network to exchange audio, text and effects.";
+"NSMicrophoneUsageDescription" = "Hold to talk or enable wake listening. Wake audio stays on the phone. Questions can be sent to your paired Mac.";
+"NSSpeechRecognitionUsageDescription" = "Mandarin recognition runs on this device. Chat sends transcripts to the configured model.";

@@ -18,16 +18,20 @@ home.mkdir(mode=0o700, parents=True, exist_ok=True)
 before = path.read_bytes() if path.exists() else b"{}"
 config = json.loads(before)
 hooks = config.setdefault("hooks", {})
-for name in ("UserPromptSubmit", "PermissionRequest", "PostToolUse", "Stop", "Interrupt", "SessionEnd"):
+for name in ("UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "Stop", "Interrupt", "SessionEnd"):
     # An ephemeral CLI can cancel background Stop hooks on shutdown. Only
     # wait for the local receipt, never for model inference or audio.
     group = {"hooks": [{"type": "command", "command": command, "timeout": 2,
                         "async": name not in ("SessionEnd", "Stop")}]}
+    if name == "PreToolUse":
+        group["matcher"] = r"^(functions[.])?request_user_input(_async)?$"
     entries = hooks.get(name, [])
     # Migrate only this bridge's exact previous definitions, in place.
     for previous in (legacy_command, command):
         for background in (True, False):
             old = {"hooks": [dict(group["hooks"][0], command=previous, **{"async": background})]}
+            if "matcher" in group:
+                old["matcher"] = group["matcher"]
             if old != group and old in entries:
                 if group in entries:
                     entries.remove(old)

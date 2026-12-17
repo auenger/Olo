@@ -171,8 +171,8 @@ struct Smoke {
                         precondition(command.spoken && command.reaction == "提醒提示")
                         reminders += 1
                     } else if command.spoken && command.message != "完成啦。" {
-                        precondition(command.reaction == "提醒提示" || command.cue == .celebrate)
-                        precondition(command.message.contains("128") || command.message.contains("确认"))
+                        precondition(command.reaction == "提醒提示" || command.cue == .celebrate || command.cue == .curious)
+                        precondition(command.message.contains("128") || command.message.contains("确认") || command.message.contains("等你回答"))
                         precondition(wave != nil && (try! AVAudioPlayer(data: wave!)).duration > 0)
                         notices += 1
                         print("Agent audio", command.message, command.reaction ?? "")
@@ -338,10 +338,12 @@ extension Smoke {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         host.monitor = AgentMonitor(host: host, defaults: defaults)
-        func event(_ kind: String, turn: String = "A", result: String = "") async {
-            let data = try! JSONEncoder().encode(["session":"abc","turn": turn,"kind":kind,"project":"Demo","result":kind == "Stop" ? result : nil].compactMapValues { $0 })
+        func event(_ kind: String, turn: String = "A", result: String = "", call: String? = nil) async {
+            let data = try! JSONEncoder().encode(["session":"abc","turn": turn,"kind":kind,"project":"Demo","call":call,"result":kind == "Stop" ? result : nil].compactMapValues { $0 })
             await check(String(decoding: data, as: UTF8.self), 200, endpoint: "/v1/codex")
         }
+        precondition(host.monitor.actionOnly)
+        precondition(AgentPhase.allCases.filter(host.monitor.allows) == [.approval,.question])
         await event("UserPromptSubmit")
         precondition(host.monitor.records.first?.phase == .running)
         await event("PermissionRequest")
@@ -350,10 +352,23 @@ extension Smoke {
         precondition(notices == 1 && host.monitor.records.first?.phase == .approval)
         await event("PostToolUse")
         precondition(host.monitor.records.first?.phase == .running)
+        host.monitor.actionOnly = false
         await event("Stop", result: AgentSummary.example)
         await event("Stop", result: AgentSummary.example)
         for _ in 0..<360 where notices < 2 { try? await Task.sleep(nanoseconds: 100_000_000) }
         precondition(notices == 2 && host.monitor.records.first?.phase == .success)
+        host.monitor.actionOnly = true
+        await event("QuestionAsync", turn: "Q", call: "ask")
+        await event("PostToolUse", turn: "Q", call: "ask")
+        await event("QuestionAsync", turn: "Q", call: "ask")
+        for _ in 0..<300 where notices < 3 { try? await Task.sleep(nanoseconds: 100_000_000) }
+        precondition(notices == 3 && host.monitor.records.first?.phase == .question)
+        host.monitor.rules[.question] = AgentRule()
+        await event("Question", turn: "S", call: "sync")
+        await event("PostToolUse", turn: "S", call: "other")
+        precondition(host.monitor.records.first?.phase == .question)
+        await event("PostToolUse", turn: "S", call: "sync")
+        precondition(host.monitor.records.first?.phase == .running)
         await event("Interrupt", turn: "B")
         precondition(host.monitor.records.first?.phase == .interrupted)
         host.monitor.rules[.done] = AgentRule()
@@ -363,6 +378,6 @@ extension Smoke {
         host.monitor.enabled = false
         await event("UserPromptSubmit", turn: "D")
         precondition(host.monitor.records.isEmpty)
-        print("PASS: monitor lifecycle, approval and completion WAV, deduplication, disabled monitor")
+        print("PASS: monitor lifecycle, question, approval and completion WAV, deduplication, disabled monitor")
     }
 }

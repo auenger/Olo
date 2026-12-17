@@ -32,21 +32,21 @@ struct SettingsInput: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(field.title, systemImage: field.icon)
+            Label(uiText(field.title), systemImage: field.icon)
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
             HStack(spacing: 0) {
                 Group {
                     if field == .secret {
-                        SecureField(hint, text: $value).privacySensitive()
+                        SecureField(uiText(hint), text: $value).privacySensitive()
                     } else {
-                        TextField(hint, text: $value)
+                        TextField(uiText(hint), text: $value)
                     }
                 }
                 .keyboardType(field == .service ? .URL : field == .secret ? .asciiCapable : .default)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .textFieldStyle(.plain)
                 .focused(focus, equals: field)
-                .accessibilityLabel(field.title)
+                .accessibilityLabel(uiText(field.title))
                 .submitLabel(field == .service || field == .model ? .next : .done)
                 .onSubmit {
                     switch field {
@@ -59,7 +59,7 @@ struct SettingsInput: View {
                     Button { value = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                             .frame(width: 40, height: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("清空" + field.title)
+                    }.buttonStyle(.plain).accessibilityLabel(uiText("清空" + field.title))
                 }
             }
             .padding(.leading, 13).padding(.trailing, 6)

@@ -1,0 +1,4 @@
+"NSCameraUsageDescription" = "开启人脸跟随后，使用前置相机在本机检测脸的位置，让眼睛跟随你。画面不会保存或上传。";
+"NSLocalNetworkUsageDescription" = "连接同一 Wi-Fi 上的 Olo Hub 以测试表情，选择语音模式后可发送录音并接收文字。";
+"NSMicrophoneUsageDescription" = "按住说话或开启前台唤醒时使用麦克风。唤醒前音频仅在本机处理，问题可发往配对的 Mac。";
+"NSSpeechRecognitionUsageDescription" = "唤醒词与独立模式的中文语音在手机本机识别。模型对话会将转写文字发送到你配置的服务。";

@@ -59,23 +59,23 @@ struct PhoneModelEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("独立模式 · OpenAI 兼容接口", systemImage: "iphone").font(.headline)
+            Label(uiText("独立模式 · OpenAI 兼容接口"), systemImage: "iphone").font(.headline)
             Group {
                 SettingsInput(field: .service, hint: "https://example.com/v1", value: $base, focus: focus)
                     .onChange(of: base) { key = ""; note = "" }
                 SettingsInput(field: .model, hint: "填写服务提供的模型名称", value: $model, focus: focus)
                 SettingsInput(field: .secret, hint: "可选，留空保存可清除", value: $key, focus: focus)
             }.disabled(testing)
-            Text("中文语音在手机上识别。查时间、日期和切换表情由手机处理，其他问题仅发送文字。密钥保存在本机钥匙串。")
+            Text(uiText("中文语音在手机上识别。查时间、日期和切换表情由手机处理，其他问题仅发送文字。密钥保存在本机钥匙串。"))
                 .foregroundStyle(.secondary).font(.footnote)
             if base.hasPrefix("http://") {
-                Text("HTTP 会明文传输文字和密钥，仅限可信内网测试。").foregroundStyle(.orange)
+                Text(uiText("HTTP 会明文传输文字和密钥，仅限可信内网测试。")).foregroundStyle(.orange)
             }
             HStack {
-                Button("保存配置") { save(test: false) }
-                Button(testing ? "测试中…" : "保存并测试") { save(test: true) }
+                Button(uiText("保存配置")) { save(test: false) }
+                Button(uiText(testing ? "测试中…" : "保存并测试")) { save(test: true) }
             }.buttonStyle(.bordered).disabled(testing)
-            if !note.isEmpty { Text(note).font(.footnote) }
+            if !note.isEmpty { Text(uiText(note)).font(.footnote) }
         }
         .oloPanel()
         .onAppear { key = PhoneModel.read()?.key ?? "" }

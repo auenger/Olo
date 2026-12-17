@@ -20,18 +20,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 @main
 struct OloHub: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @AppStorage(InterfaceLanguage.key) private var language = "system"
     @StateObject private var host = OloHost()
     @AppStorage("showMenuIcon") private var showMenuIcon = true
 
     var body: some Scene {
         Window("Olo Hub", id: windowID) {
-            MainWindow(host: host, showMenuIcon: $showMenuIcon, delegate: delegate)
+            MainWindow(host: host, showMenuIcon: $showMenuIcon, delegate: delegate).id(language)
         }
         .defaultSize(width: 800, height: 540)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button("设置…") {
+                Button(uiText("设置…")) {
                     delegate.page = .settings
                     delegate.openController?(id: windowID)
                 }
@@ -40,7 +41,7 @@ struct OloHub: App {
         }
 
         MenuBarExtra(isInserted: $showMenuIcon) {
-            ControllerMenu(host: host, delegate: delegate)
+            ControllerMenu(host: host, delegate: delegate).id(language)
         } label: {
             Image(nsImage: OloMenuGlyph.image).accessibilityLabel("Olo Hub")
         }
@@ -54,21 +55,21 @@ private struct ControllerMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Text(host.summary)
-        Button("打开 Olo Hub") {
+        Text(uiText(host.summary))
+        Button(uiText("打开 Olo Hub")) {
             delegate.page = .devices
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: windowID)
         }
-        Button("主动控制…") {
+        Button(uiText("主动控制…")) {
             delegate.page = .push
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: windowID)
         }
         if host.online {
-            Button("测试表情") { host.testEyes() }
+            Button(uiText("测试表情")) { host.testEyes() }
         }
         Divider()
-        Button("退出 Olo Hub") { NSApp.terminate(nil) }
+        Button(uiText("退出 Olo Hub")) { NSApp.terminate(nil) }
     }
 }

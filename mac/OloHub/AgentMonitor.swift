@@ -4,6 +4,7 @@ import Combine
 struct CodexEvent: Decodable {
     enum Kind: String, Decodable {
         case start = "UserPromptSubmit", approval = "PermissionRequest", tool = "PostToolUse"
+        case question = "Question", questionAsync = "QuestionAsync"
         case stop = "Stop", interrupt = "Interrupt", end = "SessionEnd"
     }
     let kind: Kind
@@ -30,6 +31,8 @@ struct AgentRecord: Identifiable {
     var phase = AgentPhase.running
     var approvalCall: String?
     var lastToolCall: String?
+    var questionCalls: [String] = []
+    var asyncQuestion = false
     var final = false
     var note = ""
     var summaryNote = ""
@@ -51,6 +54,14 @@ final class AgentMonitor: ObservableObject {
             if !enabled { clear() }
         }
     }
+    @Published var actionOnly: Bool {
+        didSet { defaults.set(actionOnly, forKey: "agentActionOnly") }
+    }
+
+    func allows(_ phase: AgentPhase) -> Bool {
+        !actionOnly || phase == .approval || phase == .question
+    }
+
     @Published var summarize: Bool {
         didSet { defaults.set(summarize, forKey: "agentSummaries") }
     }
@@ -62,6 +73,7 @@ final class AgentMonitor: ObservableObject {
         self.host = host
         self.defaults = defaults
         enabled = defaults.object(forKey: "agentMonitor") as? Bool ?? true
+        actionOnly = defaults.object(forKey: "agentActionOnly") as? Bool ?? true
         summarize = defaults.object(forKey: "agentSummaries") as? Bool ?? true
         rules = defaults.data(forKey: "agentRules").flatMap {
             try? JSONDecoder().decode([AgentPhase: AgentRule].self, from: $0)
@@ -100,6 +112,15 @@ final class AgentMonitor: ObservableObject {
         switch event.kind {
         case .start:
             guard existing == nil else { return }
+        case .question, .questionAsync:
+            if let call = event.call {
+                guard !record.questionCalls.contains(call),
+                      event.kind == .questionAsync || record.lastToolCall != call else { return }
+                record.questionCalls = Array((record.questionCalls + [call]).suffix(16))
+            } else if record.phase == .question { return }
+            record.phase = .question
+            record.asyncQuestion = event.kind == .questionAsync
+            record.approvalCall = event.call
         case .approval:
             if event.call != nil && record.lastToolCall == event.call { return }
             if record.phase == .approval && record.approvalCall == event.call { return }
@@ -107,7 +128,11 @@ final class AgentMonitor: ObservableObject {
             record.approvalCall = event.call
         case .tool:
             if let existing, let call = event.call { records[existing].lastToolCall = call; record.lastToolCall = call }
-            guard record.phase == .approval,
+            // Async PostToolUse acknowledges display, not the user's answer.
+            if record.phase == .question {
+                guard !record.asyncQuestion, record.approvalCall == event.call else { return }
+            }
+            guard record.phase == .approval || record.phase == .question,
                   record.approvalCall == nil || event.call == nil || record.approvalCall == event.call else { return }
             record.phase = .running
             notify = false
@@ -162,6 +187,10 @@ final class AgentMonitor: ObservableObject {
             return
         }
         let row = records[index]
+        guard allows(row.phase) else {
+            records[index].delivery = "仅 Mac 显示"
+            return
+        }
         let rule = rules[row.phase] ?? row.phase.initial
         let effect = host.availableNames.contains(rule.effect) ? rule.effect : nil
         guard rule.text || rule.speak || effect != nil else {
@@ -171,7 +200,7 @@ final class AgentMonitor: ObservableObject {
         records[index].delivery = "发送中…"
         let request = PushCommand(text: rule.text || rule.speak ? row.note : nil, speak: rule.speak, reaction: effect)
         host.push(request, whileValid: { [weak self] in
-            self?.records.contains(where: { $0.revision == revision }) == true
+            self?.records.contains(where: { $0.revision == revision }) == true && self?.allows(row.phase) == true
         }) { [weak self] code, message in
             guard let self, let i = self.records.firstIndex(where: { $0.revision == revision }) else { return }
             if code == 409 && retries > 0 && !message.contains("关闭朗读") {

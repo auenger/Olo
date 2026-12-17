@@ -1,94 +1,104 @@
 **简体中文** · [English](README.en.md)
 
-<p align="center">
-  <img src="docs/images/olo.gif" width="100%" alt="Olo · Give your AI a face. 一双眼睛追着萤火虫，最后笑了起来。">
-</p>
+![Olo 追着萤火虫眨眼微笑。支持 iPhone、Android 和 Mac。](docs/images/olo.gif)
 
-<h1><img src="docs/images/olo-logo.png" width="52" height="52" align="absmiddle" alt=""> Olo · 小欧</h1>
+# <img src="docs/images/olo-logo.png" width="46" align="absmiddle" alt=""> Olo · 小欧
 
-**给你的 AI 一双眼睛。** 把 iPhone 横放在电脑旁，小欧会转动眼睛看你、打盹，偶尔追一只萤火虫。连上 Mac，等 Codex 跑完任务，它还会笑着告诉你结果。
+**给你的 AI 一双眼睛。** 把闲置的手机横放在桌上，小欧会跟着你的脸转动眼睛，偶尔打个哈欠，或追一只萤火虫。说声「小欧小欧」就能聊天。连上 Mac，Codex 需要你回答问题时，它还会开口叫你。
 
-[安装 iPhone 版](ios/README.md) · [运行 Olo Hub](mac/README.md) · [接入 Codex](mac/AGENT_MONITOR.md) · [本机 HTTP API](mac/CONTROL.md) · [Logo 与截图](docs/LAUNCH.md#项目素材)
+[Android](android/README.md) · [iPhone](ios/README.md) · [Olo Hub](mac/README.md) · [Codex 监听](mac/AGENT_MONITOR.md) · [HTTP API](mac/CONTROL.md) · [截图与素材](docs/LAUNCH.md)
 
 | 追萤火虫 | 下雪 | 开心 |
 | :---: | :---: | :---: |
-| ![眼睛追踪光点](docs/images/firefly.png) | ![眼睛周围飘落雪花](docs/images/snow.png) | ![小欧笑弯了眼睛](docs/images/happy.png) |
+| ![萤火虫](docs/images/firefly.png) | ![下雪](docs/images/snow.png) | ![开心](docs/images/happy.png) |
 
-## 让任务结束时有个回应
+## 一部手机就能开始
 
-你让 Codex 重构一个页面，起身去倒杯水。需要授权时，小欧可以提醒你回来确认。等任务结束，Olo Hub 把最后一段回复交给本机 Qwen，提炼成一句适合朗读的话。
+打开 Olo，长按重播开场，拖动屏幕引导视线。几秒不碰屏幕，控件就会淡出。看动画无需联网，也无需开启相机和麦克风。
 
-> 老板，页面改好啦，128 个测试全部通过！
+- **陪伴**　从 55 种待机动作、表情、天气和节日效果中随机轮换。可选本机人脸跟随，没人时降低检测频率和动画帧率。
+- **对话**　在「语音对话」中配置 OpenAI 兼容模型。按住说话，或开启前台关键词唤醒。回答后可继续收音，安静一段时间再回到待唤醒状态。
+- **记忆**　手机版 Pi 助手支持人格、手动记忆、对话摘要和表情调用。模型服务需另行配置。界面支持简体中文和英文，语音识别以中文为主。
 
-这时 iPhone 播放庆祝动效，念出这句话。你可以为每类事件分别选静音、文字或语音，再配一个表情。授权仍在 Codex 里完成。上面是播报示例，实际测试结果请以项目日志为准。
-
-![Olo Hub 的 Agent 监听界面，展示任务状态、播报策略和本地摘要](docs/images/hub-monitor.png)
-
-*Olo Hub 演示数据。想用自己的任务验证播报？参见 [Codex 实机验证](mac/AGENT_MONITOR.md#实机验证)。*
-
-## 一部 iPhone 就能开始
-
-- **陪伴**　Olo Eyes 用 SwiftUI 绘制眼睛。手指拖动可以引导视线，打开相机后用 Vision 在设备上跟随人脸。待机时从 55 种动作、表情、天气和节日主题中轮换。
-- **对话**　手机独立使用时可以连接自定义 OpenAI 兼容服务。手动开启前台唤醒后，说「小欧小欧」即可开始。回答结束后可继续说话，安静一段时间再回到待唤醒状态。
-- **节能**　可以分别设置活跃和待机帧率、无人时的检测间隔。只看动画无需联网，也无需开放相机或麦克风。
-
-| 眼睛样式与预览 | 自适应节能 |
+| iPhone 11 · 眼睛样式 | 小米 MIX 2S · 待机动效 |
 | :---: | :---: |
-| ![Olo Eyes 设置中可选的六种眼睛样式](docs/images/eyes.png) | ![常驻与节能设置](docs/images/power.png) |
+| ![iPhone 眼睛样式](docs/images/eyes.png) | ![Android 动效选择](docs/images/android-motion.png) |
+| **iPhone · Pi 助手** | **Android · 语音播报** |
+| ![Pi 上下文设置](docs/images/ios-pi.png) | ![独立和配对模式的语音来源](docs/images/android-speech.png) |
 
-## 连上 Mac，让小欧主动开口
+## 连接 Mac 后，谁负责什么？
 
-配对后，Olo Hub 接管语音识别和模型调用，iPhone 负责收音、显示和播放。Mac 可以使用 Pi、Codex 或直接访问模型。你也能在「主动控制」里发一句话、放一场雪，或设置一个到点开口提醒的番茄钟。
+| | 手机独立运行 | 配对 Olo Hub |
+| --- | --- | --- |
+| 识别与对话 | 手机识别，精简 Pi 或直连模型 | Mac 识别，Pi Agent、Codex CLI 或 Magpie |
+| 会话与记忆 | 手机保存，可按 4、8、12、20 轮自动摘要 | Hub 的 Pi 恢复最近 12 轮，可选本地 Qwen 提取长期记忆 |
+| 回复语音 | 手机系统或外部 TTS | 可再选 Mac IndexTTS 分句播放 |
+| 主动控制 | 触摸、语音和待机动画 | 加入文字、语音、动效、倒计时和任务提醒 |
 
-![Olo Hub 主动控制窗口](docs/images/hub-push.png)
+手机和 Mac 分别保存会话，配对时不会上传手机历史。Hub 一次连接一部手机，先后配对的手机共用这台 Mac 的 Pi 记忆。可在「设置 → Pi 人格与记忆」编辑、删除记录或开始新对话。
 
-*Olo Hub 主动控制界面使用演示数据。手机截图来自 iPhone 11 实机。*
+### 让小欧在 Codex 需要你时开口
 
-## 快速上手
+> 老板，Codex 有个问题等你回答，请回到电脑查看。
 
-准备一台装有 Xcode 16 或更新版本的 Mac 和一部 iOS 17 或更新版本的 iPhone。Olo Hub 的部署目标为 macOS 13 及以上。
+[试听提问提醒](mac/Resources/Speech/codex-question.wav) · [试听授权提醒](mac/Resources/Speech/codex-approval.wav) · [全部 5 条预置语音](mac/Resources/Speech/README.md)
+
+按 [Codex 接入说明](mac/AGENT_MONITOR.md) 安装并审核七项用户级 Hooks。默认只提醒授权和支持的结构化提问，普通工具调用不会播报。提问提醒依赖客户端发出对应事件，授权仍在 Codex 中完成。
+
+关闭「仅在需要我操作时提醒」，就能为任务完成设置庆祝动效和语音。可选本地 Qwen 将最终回复压缩成一句口语。固定提醒和问候语可直接播放预置音频，动态回复另行合成。
+
+| Agent 监听 · 演示数据 | 主动控制与倒计时 |
+| :---: | :---: |
+| ![配置 Codex 提醒](docs/images/hub-monitor.png) | ![发送文字、语音和下雪动效](docs/images/hub-push.png) |
+
+## 从源码运行
 
 ```sh
 git clone https://github.com/auenger/Olo.git
 cd Olo
-open ios/Olo.xcodeproj
 ```
 
-1. 在 Xcode 的 Olo 目标中选择签名团队，换成自己的 Bundle Identifier，选择 iPhone 后按 ⌘R。横放手机，在「设置 → 互动与动效 → 待机」点一下「萤火虫」。
-2. 在仓库根目录执行以下命令启动 Mac 端。
+### 1. 选择手机端
+
+**[Android 9+](android/README.md)**　准备 JDK 17、Android SDK、Node.js 和 npm。默认构建 ARM64 调试包，首次构建会下载并校验 Vosk 中文模型。
+
+```sh
+./android/build.sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+**[iOS 17+](ios/README.md)**　用 Xcode 16 或更新版本打开 `ios/Olo.xcodeproj`。选择自己的签名团队和 Bundle ID，连接 iPhone 后按 ⌘R。
+
+### 2. 可选安装 Olo Hub
+
+在 macOS 13 或更新版本上安装 Xcode，然后运行以下命令。
 
 ```sh
 ./mac/build.sh
 open "mac/build/Olo Hub.app"
 ```
 
-3. 两端接入同一可信局域网。在 Mac「连接设备」开始配对，手机打开「设置 → 连接 Mac」，输入四位码，在 Mac 上允许连接。手机回到眼睛画面并保持前台。
-4. 在 Mac 终端试一次主动推送。状态中的 `online` 和 `pushReady` 都为 `true` 时即可发送。要听见语音，请在手机打开「朗读回复」。
+让手机和 Mac 加入同一可信局域网。在 Hub 点「开始配对」，手机打开「设置 → 连接 Mac」并选择电脑。输入四位码，在 Mac 确认，然后让手机回到眼睛画面并保持前台。
+
+### 3. 试一次推送
+
+在 Mac 查询状态。`online` 和 `pushReady` 均为 `true` 后，打开手机的朗读开关，发送预置问候语。
 
 ```sh
 curl -sS http://127.0.0.1:18766/v1/status
 curl -sS http://127.0.0.1:18766/v1/push \
   -H 'Content-Type: application/json' \
-  -d '{"text":"下雪啦，休息一下吧。","speak":true,"reaction":"下雪"}'
+  -d '{"text":"老板，你好呀！我是小欧。","speak":true,"reaction":"挥手"}'
 ```
 
-### 可选的语音和 Agent 服务
+更多示例见 [HTTP API](mac/CONTROL.md)。[Hub 配置](mac/README.md) 介绍 Pi、Magpie、Qwen 和 IndexTTS。仓库不含模型权重，外部服务可能收费。
 
-- **任务播报**　按 [Codex 接入说明](mac/AGENT_MONITOR.md) 安装并审核六项用户级 Hooks。它们会作用于加载这些 Hooks 的项目。可以单独关闭摘要或监听。
-- **本地摘要**　通过 Magpie 在 `127.0.0.1:3425` 调用 `local-qwen-mlx`。模型不可用或摘要校验失败时，改用简短提示。
-- **语音合成**　Mac 可用 IndexTTS 分句合成，第一句就绪后手机开始播放。合成失败时，手机可用系统语音接着读。模型权重和外部服务需另行准备，详见 [Olo Hub 配置](mac/README.md)。
+## 数据与使用边界
 
-**测试环境说明**　[Olo Link](ios/Olo/OloLink/) 在局域网内传输音频和文字，当前未加密。本机 HTTP API 只监听回环地址，未设鉴权。仅在可信设备和网络上使用。语音和摘要内容会发送到对应的模型服务，请先检查服务地址和日志设置。
+Olo Link 当前在局域网内明文传输语音和文字。本机 API 只监听回环地址，未设鉴权。请在可信设备和网络上使用。模型和外部 TTS 会收到处理所需的文字。Hub 在 Mac 用户目录中以明文保存 Pi 文字记录，自动提取默认关闭。手机需保持前台才能接收提醒。
 
-## 致敬 Orbit
+## 致敬与许可
 
-感谢 **Mike Warren（[dinosaurmike](https://github.com/dinosaurmike)）和 [Orbit](https://github.com/dinosaurmike/Orbit) 的所有贡献者**。小欧追着萤火虫转动眼睛、眨眼、笑起来的这些小动作，都源自 Orbit。
+感谢 [Mike Warren](https://github.com/dinosaurmike) 和 [Orbit v0.1.2](https://github.com/dinosaurmike/Orbit/tree/v0.1.2) 的贡献者。小欧的眼睛绘制、表情和待机动画源自 Orbit。Android 沿用了 Kotlin 动画，iPhone 将它们移植到了 [SwiftUI](ios/Olo/OloEyes/)。
 
-我们把 [Orbit v0.1.2](https://github.com/dinosaurmike/Orbit/tree/v0.1.2) 中的眼睛绘制、表情和待机动画从 Kotlin 移植到 Swift 和 SwiftUI，组成了 [Olo Eyes](ios/Olo/OloEyes/)，并针对 iPhone 调整了残影和闪烁效果。[移植说明](ios/README.md#源码对应与范围) 记录了原作与实现的对应关系。
-
-## 版权与许可
-
-Olo 采用 [MIT 许可](LICENSE)。
-
-- **Olo 原创代码及对上游的修改**　© 2026 [auenger](https://github.com/auenger) 和 Olo 贡献者，涵盖 iPhone 交互、Olo Hub、Olo Link、语音对话与 Agent 监听等功能。
-- **Orbit 原作**　© 2026 Mike Warren（dinosaurmike）和 Orbit 贡献者。
+Olo 采用 [MIT 许可](LICENSE)。© 2026 auenger 和 Olo 贡献者。Orbit 原作 © 2026 Mike Warren 和 Orbit 贡献者。另见 [Pi](android/pi/LICENSE.pi) 和 [TypeBox](ios/Olo/Resources/typebox-LICENSE.txt) 许可。

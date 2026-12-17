@@ -5,18 +5,18 @@ struct EnergyPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(isOn: $controls.deskMode) { Label("桌面常驻", systemImage: "display") }
+            Toggle(isOn: $controls.deskMode) { Label(uiText("桌面常驻"), systemImage: "display") }
             note("前台保持亮屏。切到后台暂停相机，返回时恢复本次开启的人脸跟随。常亮会增加耗电。")
             Divider()
-            Toggle(isOn: $controls.energy.adaptive) { Label("自适应节能", systemImage: "leaf") }
+            Toggle(isOn: $controls.energy.adaptive) { Label(uiText("自适应节能"), systemImage: "leaf") }
             if controls.energy.adaptive {
                 choice("无人等待时间", $controls.energy.quietAfter, [10, 30, 60, 120], "秒")
                 choice("无人检测间隔", $controls.energy.searchMS, [500, 1000, 1500, 2000], "毫秒")
             }
-            LabeledContent("正常检测间隔") {
-                Picker("正常检测间隔", selection: $controls.trackingInterval) {
+            LabeledContent(uiText("正常检测间隔")) {
+                Picker(uiText("正常检测间隔"), selection: $controls.trackingInterval) {
                     ForEach(TrackingInterval.allCases, id: \.self) { value in
-                        Text("\(value.rawValue) 毫秒").tag(value)
+                        Text(uiText("\(value.rawValue) 毫秒")).tag(value)
                     }
                 }.pickerStyle(.menu).labelsHidden()
             }
@@ -30,14 +30,14 @@ struct EnergyPanel: View {
         }.oloPanel()
 
         VStack(alignment: .leading, spacing: 10) {
-            Label("异常恢复", systemImage: "arrow.clockwise").font(.headline)
-            Toggle("相机自动恢复", isOn: $controls.energy.cameraRecovery)
-            Toggle("唤醒麦克风自动恢复", isOn: $controls.energy.micRecovery)
+            Label(uiText("异常恢复"), systemImage: "arrow.clockwise").font(.headline)
+            Toggle(uiText("相机自动恢复"), isOn: $controls.energy.cameraRecovery)
+            Toggle(uiText("唤醒麦克风自动恢复"), isOn: $controls.energy.micRecovery)
             choice("数据中断超时", $controls.energy.stallSeconds, [5, 8, 12], "秒")
             if controls.energy.cameraRecovery || controls.energy.micRecovery {
-                LabeledContent("连续重试间隔") {
-                    Picker("连续重试间隔", selection: $controls.energy.retry) {
-                        ForEach(EnergySettings.Retry.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                LabeledContent(uiText("连续重试间隔")) {
+                    Picker(uiText("连续重试间隔"), selection: $controls.energy.retry) {
+                        ForEach(EnergySettings.Retry.allCases, id: \.self) { Text(uiText($0.rawValue)).tag($0) }
                     }.pickerStyle(.menu).labelsHidden()
                 }
             }
@@ -45,8 +45,8 @@ struct EnergyPanel: View {
         }.oloPanel()
 
         VStack(alignment: .leading, spacing: 12) {
-            Label("运行状态", systemImage: "chart.bar").font(.headline)
-            Toggle("在眼睛画面显示状态", isOn: $controls.energy.showStatus)
+            Label(uiText("运行状态"), systemImage: "chart.bar").font(.headline)
+            Toggle(uiText("在眼睛画面显示状态"), isOn: $controls.energy.showStatus)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     let camera = controls.cameraHealth
@@ -59,29 +59,29 @@ struct EnergyPanel: View {
                 }
             }
         }.oloPanel()
-        Button("恢复默认节能与重试参数") {
+        Button(uiText("恢复默认节能与重试参数")) {
             controls.energy = EnergySettings(showStatus: controls.energy.showStatus)
             controls.trackingInterval = .balanced
         }.frame(minHeight: 44)
     }
 
     private func choice(_ title: String, _ value: Binding<Int>, _ choices: [Int], _ unit: String) -> some View {
-        LabeledContent(title) {
-            Picker(title, selection: value) {
-                ForEach(choices, id: \.self) { n in Text("\(n) \(unit)").tag(n) }
+        LabeledContent(uiText(title)) {
+            Picker(uiText(title), selection: value) {
+                ForEach(choices, id: \.self) { n in Text(uiText("\(n) \(uiText(unit))")).tag(n) }
             }.pickerStyle(.menu).labelsHidden()
         }
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(uiText(text)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func status(_ title: String, _ health: InputHealth, _ state: String) -> some View {
         let now = ProcessInfo.processInfo.systemUptime
         let seconds = health.uptime(at: now)
         return VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.subheadline.bold())
+            Text(uiText(title)).font(.subheadline.bold())
             note(state)
             note("累计 \(seconds / 60) 分 \(seconds % 60) 秒 · 重试 \(health.retries) 次").monospacedDigit()
             if let reason = health.lastFailure { note("上次异常 · " + reason.rawValue) }

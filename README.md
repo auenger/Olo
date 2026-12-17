@@ -84,4 +84,9 @@ curl -sS http://127.0.0.1:18766/v1/push \
 
 我们把 [Orbit v0.1.2](https://github.com/dinosaurmike/Orbit/tree/v0.1.2) 中的眼睛绘制、表情和待机动画从 Kotlin 移植到 Swift 和 SwiftUI，组成了 [Olo Eyes](ios/Olo/OloEyes/)，并针对 iPhone 调整了残影和闪烁效果。[移植说明](ios/README.md#源码对应与范围) 记录了原作与实现的对应关系。
 
-保留原作者和贡献者的版权声明。项目采用 [MIT 许可](LICENSE)。
+## 版权与许可
+
+Olo 采用 [MIT 许可](LICENSE)。
+
+- **Olo 原创代码及对上游的修改**　© 2026 [auenger](https://github.com/auenger) 和 Olo 贡献者，涵盖 iPhone 交互、Olo Hub、Olo Link、语音对话与 Agent 监听等功能。
+- **Orbit 原作**　© 2026 Mike Warren（dinosaurmike）和 Orbit 贡献者。

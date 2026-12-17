@@ -1,21 +1,5 @@
 import SwiftUI
 
-enum SettingsPage: String, CaseIterable {
-    case eyes = "Olo Eyes", motion = "互动与动效", mac = "连接 Mac", voice = "语音对话", pi = "Pi 助手", reader = "语音播报", power = "常驻与节能"
-
-    var symbol: String {
-        switch self {
-        case .eyes: "eye"
-        case .motion: "sparkles"
-        case .mac: "desktopcomputer"
-        case .voice: "waveform"
-        case .pi: "brain"
-        case .reader: "speaker.wave.2"
-        case .power: "leaf"
-        }
-    }
-}
-
 struct OloSettings: View {
     @AppStorage(InterfaceLanguage.key) private var language = "system"
     @ObservedObject var controls: Interaction
@@ -25,6 +9,8 @@ struct OloSettings: View {
     @AppStorage("readReply") private var readReply = true
     @AppStorage("idleMoves") private var idleMoves = true
     @FocusState private var focused: SettingsField?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var sample: MotionSample?
     @State private var keyboardHeight: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     private var dark: Bool { scheme == .dark }
@@ -33,7 +19,8 @@ struct OloSettings: View {
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
-                ScrollView { sidebar(height: geo.size.height) }
+                SettingsSidebar(selection: $controls.page, look: player.look, online: phone.online,
+                                height: geo.size.height, accent: accent, sample: $sample)
                     .frame(width: min(222, geo.size.width * 0.27))
                     .background(Color.primary.opacity(0.025))
                 Divider()
@@ -95,7 +82,10 @@ struct OloSettings: View {
             .environment(\.previewHeight, geo.size.height)
             .padding(.horizontal, geo.size.width > 760 ? 48 : 20)
         }
+        .onChange(of: controls.motionCategory) { sample = nil }
+        .onChange(of: scenePhase) { if scenePhase == .background { sample = nil } }
         .onChange(of: controls.page) {
+            sample = nil
             focused = nil
             keyboardHeight = 0
         }
@@ -112,47 +102,6 @@ struct OloSettings: View {
         .toggleStyle(.switch)
         .tint(accent)
         .background((dark ? Color(white: 0.095) : Color(red: 0.95, green: 0.95, blue: 0.93)).ignoresSafeArea())
-    }
-
-    private func sidebar(height: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 9) {
-                HStack(spacing: 4) {
-                    Ellipse().stroke(lineWidth: 1.6).frame(width: 13, height: 16)
-                    Ellipse().stroke(lineWidth: 1.6).frame(width: 11, height: 14)
-                        .overlay(Circle().fill(accent).frame(width: 4, height: 4))
-                }
-                Text("Olo").font(.system(.title3, design: .rounded, weight: .semibold))
-            }.frame(height: 40)
-            if height >= 458 {
-                LiveEyes(look: player.look)
-                    .frame(height: min(118, height - 412))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .padding(.bottom, 6)
-            }
-            ForEach(SettingsPage.allCases, id: \.self) { page in
-                let selected = controls.page == page
-                Button { controls.page = page } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: page.symbol).frame(width: 20)
-                        Text(uiText(page.rawValue)).lineLimit(1).minimumScaleFactor(0.8)
-                        Spacer(minLength: 0)
-                        if page == .mac && phone.online {
-                            Circle().fill(accent).frame(width: 7, height: 7)
-                        }
-                    }
-                    .fontWeight(selected ? .semibold : .regular)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 44)
-                    .background(selected ? Color.primary.opacity(0.09) : .clear, in: Capsule())
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
     @ViewBuilder private var motion: some View {
@@ -180,40 +129,36 @@ struct OloSettings: View {
         }.oloPanel()
         Text(uiText("动效预览")).font(.headline)
         MotionTabs(selection: $controls.motionCategory)
-        if player.animation.expression == .asleep {
-            Text(uiText("请先回到主画面，轻点眼睛唤醒。"))
-        } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
-                switch controls.motionCategory {
-                case .idle:
-                    ForEach([IdleMove.firefly] + IdleMove.allCases.filter { $0 != .firefly }, id: \.self) { move in
-                        preview(move.rawValue) { player.preview(move) }
-                    }
-                case .expressions:
-                    ForEach(Expression.allCases.filter { $0 != .idle && $0 != .asleep }, id: \.self) { move in
-                        preview(move.rawValue) { player.preview(move) }
-                    }
-                    ForEach(ExtraMove.allCases) { move in preview(move.title) { player.preview(move) } }
-                case .ambient:
-                    ForEach(AmbientEffect.allCases.filter { $0 != .none }) { effect in
-                        preview(effect.title) { player.preview(effect) }
-                    }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+            switch controls.motionCategory {
+            case .idle:
+                ForEach([IdleMove.firefly] + IdleMove.allCases.filter { $0 != .firefly }, id: \.self) { move in
+                    preview(move.rawValue) { $0.preview(move) }
+                }
+            case .expressions:
+                ForEach(Expression.allCases.filter { $0 != .idle && $0 != .asleep }, id: \.self) { move in
+                    preview(move.rawValue) { $0.preview(move) }
+                }
+                ForEach(ExtraMove.allCases) { move in preview(move.title) { $0.preview(move) } }
+            case .ambient:
+                ForEach(AmbientEffect.allCases.filter { $0 != .none }) { effect in
+                    preview(effect.title) { $0.preview(effect) }
                 }
             }
-            .id(controls.motionCategory)
         }
+        .id(controls.motionCategory)
         permissions
     }
 
-    private func preview(_ title: String, play: @escaping () -> Void) -> some View {
-        Button {
-            controls.expanded = false
-            play()
+    private func preview(_ title: String, play: @escaping (FacePlayer) -> Void) -> some View {
+        let playing = sample?.title == title
+        return Button {
+            sample = MotionSample(title: title, play: play)
         } label: {
             Text(uiText(title)).frame(maxWidth: .infinity, minHeight: 44)
-                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
+                .background(playing ? accent.opacity(0.2) : Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityAddTraits(playing ? .isSelected : [])
     }
 
     private var permissions: some View {

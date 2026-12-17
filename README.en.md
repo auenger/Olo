@@ -20,7 +20,19 @@ Long-press to replay the opening animation or drag to guide Olo’s gaze. The co
 - **Voice.** Configure an OpenAI-compatible model under Voice chat. Hold to talk or enable foreground wake listening. Olo can listen for a follow-up after speaking, then return to standby when the room goes quiet.
 - **Memory.** The mobile Pi assistant supports a persona, editable notes, conversation summaries and expression calls. Bring your own model endpoint. The interface supports English and Simplified Chinese. Speech recognition is designed for Mandarin.
 
-| iPhone 11 · Eye styles | Xiaomi MIX 2S · Idle effects |
+### Try a little snow in Settings
+
+Tap the gear and open **Interactions**. Choose **Idle → Firefly**, then **Weather & themes → Snow**. The eyes in the top-left preview follow the light, then fill with snowflakes. The active button lights up. Tap it again to replay the effect. The preview stays in place as you scroll through the menu below it.
+
+| iPhone 11 · Firefly | Android · Snow |
+| :---: | :---: |
+| ![A firefly plays in the pinned preview with the action list still open](docs/images/ios-motion.png) | ![Snow selected in the weather tab and playing in the preview](docs/images/android-snow.png) |
+
+### Customize looks, memory and speech
+
+Pi can summarize long conversations as the context window fills up. Opt in to let it add, revise or forget preferences. Only you can edit your manual notes. Choose separate voices for standalone and paired use. If external speech synthesis fails, Olo tries the phone’s system voice. You can adjust the timeout and retry interval.
+
+| iPhone 11 · Eye styles | Android · Idle effects |
 | :---: | :---: |
 | ![iPhone styles](docs/images/eyes.png) | ![Android effects](docs/images/android-motion.png) |
 | **iPhone · Pi assistant** | **Android · Speech** |

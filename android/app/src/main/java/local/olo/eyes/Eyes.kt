@@ -15,15 +15,23 @@ import local.olo.core.*
 import kotlin.math.*
 
 @Composable
-fun Eyes(m: CompanionState, modifier: Modifier = Modifier, preview: Boolean = false, style: String = m.style) {
+fun Eyes(m: CompanionState, modifier: Modifier = Modifier, preview: Boolean = false, style: String = m.style, animated: Boolean = false, previewEffect: Effect? = null) {
     var tick by remember { mutableLongStateOf(m.now()) }
     var drag by remember { mutableStateOf<Pair<Float,Float>?>(null) }
     val trails = remember { listOf(mutableListOf<EyeShape>(),mutableListOf<EyeShape>()) }
     val look = remember(style) { Settings(style) }
     val gaze=remember { FloatArray(2) }
     val birth = remember { m.now() }
-    LaunchedEffect(m.foreground,preview) {
-        if(!m.foreground || preview) return@LaunchedEffect
+    LaunchedEffect(m.foreground,preview,animated) {
+        if(!m.foreground) return@LaunchedEffect
+        if(preview) {
+            // Only the pinned settings preview moves. Never advance idle actions or timers here.
+            while(animated) {
+                tick = m.now()
+                delay(1000L / if (previewEffect == null) 15 else 30)
+            }
+            return@LaunchedEffect
+        }
         var next = m.now()+20000
         while(true) {
             tick = m.now()
@@ -52,8 +60,8 @@ fun Eyes(m: CompanionState, modifier: Modifier = Modifier, preview: Boolean = fa
             intro((tick-m.intro)/1400f,look)
             return@Canvas
         }
-        val e = if(preview) null else m.effect
-        val p = if(e==null) 0f else ((tick-m.started).toFloat()/e.ms).coerceIn(0f,1f)
+        val e = if(preview) previewEffect else m.effect
+        val p = if(e==null) 0f else ((tick - (if(preview) birth else m.started)).toFloat()/e.ms).coerceIn(0f,1f)
         val key = e?.key ?: when {
             preview -> ""
             m.hearing -> "hearing"
@@ -71,6 +79,7 @@ fun Eyes(m: CompanionState, modifier: Modifier = Modifier, preview: Boolean = fa
             "wind" -> pose.tilt=6*sin(time*2)
             "glitch" -> pose.shakeX=.05f*sin(time*8)
         }
+        if(preview && animated && e==null) pose.look=.65f*tanh(sin(time*1.5f)*4) to .24f*sin(time*2)
         val (targetX,targetY)=drag ?: pose.look ?: (if(!preview) m.face else null) ?: (0f to 0f)
         val speed=if(drag!=null || pose.look!=null) .55f else .24f
         gaze[0] += speed*(targetX-gaze[0])
@@ -85,7 +94,7 @@ fun Eyes(m: CompanionState, modifier: Modifier = Modifier, preview: Boolean = fa
         val roomY=(center.y-diameter*.58f-ring*1.4f).coerceAtLeast(0f)
         val mid=center + Offset((size.width*.22f*x+base*pose.shakeX*.25f).coerceIn(-roomX,roomX),
             (base*(.32f*y+pose.shakeY*.3f)).coerceIn(-roomY,roomY))
-        val blink=if(!preview && e==null) (1-abs(time%4.6f-4.42f)/.105f).coerceIn(0f,1f) else 0f
+        val blink=if((!preview || animated) && e==null) (1-abs(time%4.6f-4.42f)/.105f).coerceIn(0f,1f) else 0f
         rotate(pose.tilt,mid) {
             for(side in listOf(-1,1)) {
                 val shut=max(blink,if(side==1) pose.wink else pose.winkLeft)

@@ -1,50 +1,5 @@
 import SwiftUI
 
-// Match the full screen line spacing even on a small preset tile.
-private struct PreviewHeight: EnvironmentKey {
-    static let defaultValue: Double? = nil
-}
-
-extension EnvironmentValues {
-    var previewHeight: Double? {
-        get { self[PreviewHeight.self] }
-        set { self[PreviewHeight.self] = newValue }
-    }
-}
-
-struct LiveEyes: View {
-    @Environment(\.previewHeight) private var screenHeight
-    let look: EyeLook
-    var animated = true
-    @Environment(\.displayScale) private var scale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var animation = FaceAnimation()
-    @State private var frame: FaceFrame?
-    @State private var start = Date()
-
-    var body: some View {
-        GeometryReader { geometry in
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !animated || reduceMotion)) { tick in
-                ZStack {
-                    Color.black
-                    if let frame { EyeCanvas(frame: frame, scale: scale, scanHeight: screenHeight) }
-                }
-                .onChange(of: tick.date, initial: true) { render(tick.date, geometry.size) }
-                .onChange(of: look) { render(tick.date, geometry.size) }
-                .onChange(of: geometry.size) { render(tick.date, geometry.size) }
-            }
-        }.accessibilityHidden(true)
-    }
-
-    private func render(_ date: Date, _ size: CGSize) {
-        guard min(size.width, size.height) > 0 else { return }
-        let time = animated && !reduceMotion ? max(0, date.timeIntervalSince(start)) : 0
-        if animation.look != look { animation.look = look }
-        animation.target = CGPoint(x: 0.65 * tanh(sin(time * 1.5) * 4), y: 0.24 * sin(time * 2))
-        frame = animation.frame(at: FaceAnimation.intro + time, size: size, scale: scale)
-    }
-}
-
 struct LookEditor: View {
     @Binding var look: EyeLook
     @State private var message = ""

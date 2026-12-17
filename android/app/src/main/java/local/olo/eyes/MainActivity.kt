@@ -18,6 +18,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import kotlin.math.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -261,23 +265,55 @@ class MainActivity: ComponentActivity() {
     }
 }
 
-@Composable private fun Preferences(m: CompanionState) {
-    Row(Modifier.fillMaxSize().background(ink).imePadding()) {
-        Column(Modifier.width(190.dp).fillMaxHeight().background(Color(0xff101113))
-            .verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Eyes(m,Modifier.size(68.dp,43.dp).clip(rounded),true)
-                Text("  Olo",color=Color.White,fontWeight=FontWeight.Bold,fontSize=22.sp)
+// Each tap starts a fresh timeline, even for the same effect.
+private class MotionSample(val effect: Effect)
+
+@Composable private fun SettingsSidebar(m: CompanionState, sample: MotionSample?) {
+    Column(Modifier.width(190.dp).fillMaxHeight().background(Color(0xff101113))
+        .padding(horizontal=14.dp,vertical=8.dp)) {
+        Row(Modifier.height(40.dp),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Canvas(Modifier.size(28.dp,16.dp)) {
+                val ring=Stroke(1.6.dp.toPx())
+                drawOval(Color.White,Offset.Zero,Size(13.dp.toPx(),size.height),style=ring)
+                drawOval(Color.White,Offset(17.dp.toPx(),1.dp.toPx()),Size(11.dp.toPx(),14.dp.toPx()),style=ring)
+                drawCircle(lime,2.dp.toPx(),Offset(22.5.dp.toPx(),8.dp.toPx()))
             }
-            Spacer(Modifier.height(6.dp))
+            Text("Olo",color=Color.White,fontWeight=FontWeight.Bold,fontSize=20.sp)
+        }
+        val previewHeight = (LocalConfiguration.current.screenHeightDp.dp * .23f).coerceAtMost(112.dp)
+        key(sample) {
+            Eyes(m,Modifier.padding(top=4.dp).fillMaxWidth().height(previewHeight)
+                .clip(rounded).testTag("settingsPreview"),preview=true,animated=true,previewEffect=sample?.effect)
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement=Arrangement.spacedBy(4.dp)) {
             pages.forEach { name ->
                 val selected=m.page==name
-                Text(tr(name),Modifier.fillMaxWidth().clip(rounded).background(if(selected) panel else Color.Transparent)
-                    .clickable { m.navigate(name) }.padding(horizontal=14.dp,vertical=7.dp),
-                    if(selected) lime else muted,fontSize=15.sp,fontWeight=FontWeight.Medium)
+                val target=remember { BringIntoViewRequester() }
+                if(selected) LaunchedEffect(name) { target.bringIntoView() }
+                Box(Modifier.fillMaxWidth().bringIntoViewRequester(target).testTag("settingsPage:$name").clip(rounded)
+                    .background(if(selected) panel else Color.Transparent)
+                    .clickable { m.navigate(name) }.heightIn(min=44.dp).padding(horizontal=14.dp),
+                    contentAlignment=Alignment.CenterStart) {
+                    Text(tr(name),color=if(selected) lime else muted,fontSize=15.sp,fontWeight=FontWeight.Medium)
+                }
             }
         }
-        Column(Modifier.weight(1f).padding(horizontal=20.dp,vertical=10.dp)) {
+    }
+}
+
+@Composable private fun Preferences(m: CompanionState) {
+    var sample by remember(m.page,m.foreground) { mutableStateOf<MotionSample?>(null) }
+    LaunchedEffect(sample) {
+        val current = sample ?: return@LaunchedEffect
+        delay(current.effect.ms.toLong())
+        if (sample === current) sample = null
+    }
+    Row(Modifier.fillMaxSize().background(ink)) {
+        SettingsSidebar(m,sample)
+        Column(Modifier.weight(1f).imePadding().padding(horizontal=20.dp,vertical=10.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 Text(tr(m.page),Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold,color=Color.White)
                 var menu by remember { mutableStateOf(false) }
@@ -319,14 +355,18 @@ class MainActivity: ComponentActivity() {
                             var tab by remember { mutableIntStateOf(0) }
                             Toggle("待机动效 · 随机播放 55 项",m.habits) { m.habits=it }
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                listOf("待机","表情与状态","天气与主题").forEachIndexed { i,t -> Pill(t,tab==i){tab=i} }
+                                listOf("待机","表情与状态","天气与主题").forEachIndexed { i,t -> Pill(t,tab==i){ if(tab!=i) sample=null; tab=i } }
                             }
                             val items=when(tab) { 0 -> Effects.idle; 1 -> Effects.expressions+Effects.states; else -> Effects.weather }
                             items.chunked(3).forEach { row ->
                                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                                     row.forEach { e ->
-                                        Text(tr(e.label),Modifier.weight(1f).clip(rounded).background(panel)
-                                            .clickable { m.navigate(""); m.play(e) }.padding(13.dp),Color.White,fontSize=14.sp)
+                                        val playing = sample?.effect == e
+                                        Text(tr(e.label),Modifier.weight(1f).clip(rounded)
+                                            .background(if(playing) lime.copy(alpha=.18f) else panel)
+                                            .semantics { selected = playing }
+                                            .clickable { sample=MotionSample(e) }.padding(13.dp),
+                                            if(playing) lime else Color.White,fontSize=14.sp)
                                     }
                                 }
                             }

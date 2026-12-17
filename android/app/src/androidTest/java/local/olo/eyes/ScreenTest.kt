@@ -16,6 +16,22 @@ class ScreenTest {
     private fun waitFor(text: String, timeout: Long = 12000) =
         ui.waitUntil(timeout) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    @Test fun pinnedPreview() {
+        val m=ui.activity.m
+        ui.runOnIdle { m.navigate("Olo Eyes") }
+        val preview=ui.onNodeWithTag("settingsPreview")
+        val bounds=preview.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val last=ui.onNodeWithTag("settingsPage:语音播报")
+        last.performScrollTo().assertIsDisplayed().performClick()
+        ui.runOnIdle { assertEquals("语音播报",m.page) }
+        assertEquals(bounds,preview.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        ui.runOnIdle { m.navigate("") }
+        ui.onNodeWithContentDescription("互动设置").performClick()
+        last.assertIsDisplayed()
+        ui.onNodeWithTag("settingsPage:Olo Eyes").performScrollTo().performClick()
+        assertEquals(bounds,preview.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+    }
+
     @Test fun languages() {
         val m=ui.activity.m
         val original=m.language
@@ -28,9 +44,9 @@ class ScreenTest {
             tap("Interactions")
             tap("Weather & themes")
             ui.onNodeWithText("Snow").performScrollTo().assertIsDisplayed()
-            tap("Pi Assistant")
+            ui.onNodeWithText("Pi Assistant").performScrollTo().performClick()
             ui.onNodeWithText("Pi Agent Core · standalone").assertExists()
-            tap("Speech")
+            ui.onNodeWithText("Speech").performScrollTo().performClick()
             ui.onNodeWithText("Test system voice").performScrollTo().assertIsDisplayed()
             tap("中 / EN")
             tap("简体中文")
@@ -44,13 +60,15 @@ class ScreenTest {
         ui.onNodeWithText("柔和").assertExists()
         tap("互动与动效")
         for((tab,item) in listOf("表情与状态" to "开心","天气与主题" to "晴天","待机" to "萤火虫")) {
-            tap(tab)
-            ui.onNodeWithText(item).assertExists()
+            ui.onNodeWithText(tab).performScrollTo().performClick()
+            val button=ui.onNodeWithText(item).performScrollTo()
+            repeat(2) {
+                button.performClick().assertIsSelected().assertIsDisplayed()
+                ui.onNodeWithTag("settingsPreview").assertIsDisplayed()
+                ui.onNodeWithContentDescription("互动设置").assertDoesNotExist()
+            }
         }
-        tap("萤火虫")
-        ui.onNodeWithContentDescription("互动设置").assertExists()
-        ui.onNodeWithContentDescription("互动设置").performClick()
-        tap("常驻与节能")
+        ui.onNodeWithText("常驻与节能").performScrollTo().performClick()
         ui.onNodeWithText("自适应节能").assertExists()
         tap("完成")
         ui.onNodeWithContentDescription("互动设置").performClick(); tap("连接 Mac")

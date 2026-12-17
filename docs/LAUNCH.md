@@ -18,16 +18,31 @@
 
 [圆角 Logo](images/olo-logo.png) · [iPhone 图标](../ios/Olo/Assets.xcassets/AppIcon.appiconset/OloIcon.png) · [Android 图标](../android/app/src/main/res/drawable-nodpi/olo.png) · [动态横幅](images/olo.gif) · [素材说明](../design/README.md)
 
-### iPhone 11 和小米 MIX 2S 实机截图
+### 在手机上预览动效
+
+打开齿轮菜单，选「互动与动效」。右侧点选动作，左上角播放预览。重复点击可以重播，滚动下方菜单时小窗保持原位。预览天气、提醒或倒计时只会播放动画。
+
+以下设置页面来自 iPhone 11 和 Android 12 模拟器，使用默认配置。
+
+| iPhone 11 · 构建 23 | Android · 0.2.3 |
+| --- | --- |
+| ![iPhone 追萤火虫](images/ios-motion.png) | ![Android 追萤火虫](images/android-motion.png) |
+| ![iPhone 下雪](images/ios-snow.png) | ![Android 下雪](images/android-snow.png) |
+
+### 外观、Pi、语音与节能
+
+手机独立运行时，可以分别管理手填笔记和 Pi 自动记忆。连接 Hub 后使用 Mac 的会话和记忆。两种模式可分别指定语音来源。
 
 | iPhone | Android |
 | --- | --- |
 | ![iPhone 眼睛样式](images/eyes.png) | ![Android 眼睛样式](images/android-eyes.png) |
 | ![iPhone Pi 助手](images/ios-pi.png) | ![Android Pi 助手](images/android-pi.png) |
 | ![iPhone 语音播报](images/ios-speech.png) | ![Android 语音播报](images/android-speech.png) |
-| ![iPhone 常驻与节能](images/power.png) | ![Android 待机动效](images/android-motion.png) |
+| ![iPhone 常驻与节能](images/power.png) | ![Android 常驻与节能](images/android-power.png) |
 
-![Android 横屏待机](images/android-home.png)
+### 主画面与动效
+
+![小米 MIX 2S 实机横屏待机](images/android-home.png)
 
 | 萤火虫 | 下雪 | 开心 |
 | --- | --- | --- |

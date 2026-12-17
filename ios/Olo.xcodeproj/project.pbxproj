@@ -128,7 +128,7 @@
 			baseConfigurationReference = 000000000000000000000015 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "开启人脸跟随后，使用前置相机在本机检测脸的位置，让眼睛跟随你。画面不会保存或上传。";
@@ -152,7 +152,7 @@
 			baseConfigurationReference = 000000000000000000000015 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 23;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "开启人脸跟随后，使用前置相机在本机检测脸的位置，让眼睛跟随你。画面不会保存或上传。";

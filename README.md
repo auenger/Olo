@@ -1,3 +1,5 @@
+**简体中文** · [English](README.en.md)
+
 <p align="center">
   <img src="docs/images/olo.gif" width="100%" alt="Olo · Give your AI a face. 一双眼睛追着萤火虫，最后笑了起来。">
 </p>

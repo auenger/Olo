@@ -4,6 +4,12 @@ import Network
 import dnssd
 
 enum OloLAN {
+    static let resumeCapability = "reconnect.v1"
+    static let resumePrefix = "Olo-R-"
+    static func resumeName(_ credential: Data) -> String {
+        let hash = SHA256.hash(data: Data("OloLink2/discovery".utf8) + credential)
+        return resumePrefix + hash.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
     static let service = "_ololink._tcp"
     static var parameters: NWParameters {
         let p = NWParameters.tcp
@@ -24,7 +30,7 @@ struct OloWire {
     enum Kind: UInt8 {
         case commit = 16, hello, reveal, confirm, approved, ping, pong, eyes, transcribe, chat, transcript, reply, failure, spokenChat, synthesizing, wave
         case streamChat, wavePart, speechTail, stopSpeech, speechEnd, expressiveChat, reaction
-        case pushReady, push, receipt
+        case pushReady, push, receipt, remembered
         var size: Int {
             switch self {
             case .commit, .confirm, .approved: return 33
@@ -47,14 +53,19 @@ struct OloWire {
     private let local: Data
     private var commitment = Data()
     private var key: SymmetricKey?
+    private let resume: Data?
+    private var pairingKey: Data?
+    var credential: Data? { verified ? pairingKey : nil }
+    var resuming: Bool { resume != nil }
     private(set) var code: String?
     private var sent: UInt64 = 0
     private var received: UInt64 = 0
     var verified: Bool { phase == .verified }
     var needsApproval: Bool { phase == .approval }
 
-    init(host: Bool, secret: Secret = Secret(), nonce: Data = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }) {
+    init(host: Bool, resume: Data? = nil, secret: Secret = Secret(), nonce: Data = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }) {
         precondition(nonce.count == 32)
+        self.resume = resume
         self.host = host
         self.secret = secret
         local = secret.publicKey.rawRepresentation + nonce
@@ -76,6 +87,14 @@ struct OloWire {
             shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: salt,
                 sharedInfo: Data(purpose.utf8), outputByteCount: 32)
         }
+        if let resume {
+            guard resume.count == 32 else { throw Failure.invalid }
+            // Both peers must prove the saved secret against this fresh exchange.
+            let context = deriveKey("OloLink2/resume").withUnsafeBytes { Data($0) }
+            key = SymmetricKey(data: HMAC<SHA256>.authenticationCode(for: context, using: SymmetricKey(data: resume)))
+            return
+        }
+        pairingKey = deriveKey("OloLink2/pairing").withUnsafeBytes { Data($0) }
         key = deriveKey("OloLink2/frames")
         code = Self.digits(deriveKey("OloLink2/SAS").withUnsafeBytes {
             $0.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
@@ -108,6 +127,10 @@ struct OloWire {
         case (.reveal, .reveal):
             guard commit(body) == commitment else { throw Failure.invalid }
             try derive(body)
+            if resuming {
+                phase = .approved
+                return try seal(Data([Kind.confirm.rawValue]))
+            }
             phase = .input
         case (.confirm, .confirm):
             try check(record)
@@ -135,7 +158,7 @@ struct OloWire {
     }
     private func allowed(_ kind: Kind, fromHost: Bool, bytes: Int) -> Bool {
         switch kind {
-        case .ping, .eyes: return fromHost && bytes == 0
+        case .ping, .eyes, .remembered: return fromHost && bytes == 0
         case .pong: return !fromHost && bytes == 0
         case .speechEnd: return fromHost && bytes == 1
         case .stopSpeech: return !fromHost && bytes == 1
@@ -179,6 +202,8 @@ final class OloLink {
     private(set) var online = false
     var onOnline = {}
     var onEyes = {}
+    var onRemember: (Data) -> Void = { _ in }
+    var credential: Data? { wire.credential }
     var pushNames = Reaction.allCases.map(\.rawValue)
     private var announced = false
     var onPayload: (OloWire.Kind, Data) -> Void = { _, _ in }
@@ -190,9 +215,9 @@ final class OloLink {
     private(set) var reason = "连接中断或对方已取消"
     private var expires: DispatchTime = .distantFuture
 
-    init(_ connection: NWConnection, host: Bool) {
+    init(_ connection: NWConnection, host: Bool, resume: Data? = nil) {
         self.connection = connection
-        wire = OloWire(host: host)
+        wire = OloWire(host: host, resume: resume)
     }
 
     func submit(_ input: String) {
@@ -300,7 +325,7 @@ final class OloLink {
                         self.armTimeout()
                         self.markOnline()
                     } else if self.wire.needsApproval {
-                        self.onApproval()
+                        if self.wire.resuming { self.approve() } else { self.onApproval() }
                     } else if self.wire.code != nil {
                         self.armTimeout(90)
                         self.onCode()
@@ -318,6 +343,8 @@ final class OloLink {
                             }
                         }
                     case .pong: self.armTimeout(); self.markOnline()
+                    case .remembered:
+                        if let credential = self.credential { self.onRemember(credential) }
                     case .eyes: self.onEyes()
                     case .chat, .spokenChat, .transcribe, .transcript, .reply, .synthesizing, .wave, .failure,
                          .streamChat, .wavePart, .speechTail, .stopSpeech, .speechEnd, .expressiveChat, .reaction, .pushReady, .push, .receipt:

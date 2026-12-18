@@ -806,5 +806,22 @@
   "登录 Mac 时启动 Olo Hub": "Open Olo Hub at login",
   "请在系统设置的登录项中允许 Olo Hub。": "Allow Olo Hub in Login Items in System Settings.",
   "打开登录项设置": "Open Login Items Settings",
-  "监听失败，请检查端口 18767": "Cannot listen. Check port 18767."
+  "监听失败，请检查端口 18767": "Cannot listen. Check port 18767.",
+  "正在等待已配对的手机": "Waiting for the paired phone",
+  "重启后自动连接上次配对的手机": "Reconnect the last paired phone after restart",
+  "请在同一局域网打开手机上的 Olo。更换手机时点「开始配对」。": "Open Olo on the same network. Choose Start Pairing to switch phones.",
+  "无法删除配对凭据": "Could not remove the pairing credential",
+  "无法保存配对凭据": "Could not save the pairing credential",
+  "已忘记手机": "Phone forgotten",
+  "已忘记 Mac": "Mac forgotten",
+  "忘记手机": "Forget phone",
+  "忘记 Mac": "Forget Mac",
+  "暂停重连": "Pause reconnecting",
+  "恢复连接": "Resume connection",
+  "等待自动重连": "Waiting to reconnect",
+  "已暂停自动重连": "Automatic reconnection paused",
+  "已记住 Mac，前台自动重连": "Mac remembered. Olo reconnects in the foreground.",
+  "连接中断，正在尝试重连": "Connection lost. Reconnecting…",
+  "在手机上选择「{0}」": "Select “{0}” on your phone",
+  "请在手机上输入此码（90 秒内）": "Enter this code on your phone within 90 seconds"
 }

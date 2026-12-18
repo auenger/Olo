@@ -95,7 +95,7 @@ class MainActivity: ComponentActivity() {
         }
         m.foreground=true
         m.touch=m.now()
-        if(m.page=="连接 Mac" && !m.online && m.status.startsWith("正在搜索")) m.search()
+        m.updateDiscovery()
         m.schedule()
     }
     override fun onPause() { m.pause(); super.onPause() }
@@ -432,6 +432,17 @@ private class MotionSample(val effect: Effect)
                 Pill("重新搜索") { m.search() }
             }
         }
+        if(m.remembered) {
+            Note(if(m.paused) "已暂停自动重连" else "已记住 Mac，前台自动重连")
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if(!m.online && m.status!="连接中" && m.status!="等待 Mac 允许") {
+                    if(m.paused) Pill("恢复连接") { m.resumeConnection() }
+                    else Pill("暂停重连") { m.disconnect() }
+                }
+                Pill("忘记 Mac") { m.forget() }
+            }
+        }
+        if(m.trustError.isNotEmpty()) Note(m.trustError)
         Note("两台设备需在同一可信局域网。连接后由 Mac 处理语音，音频和文字未加密。")
     }
 }

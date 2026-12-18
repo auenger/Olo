@@ -166,6 +166,46 @@ final class OloHost: ObservableObject {
         done(statusCode, message)
     }
 
+    @Published private(set) var remembered = false
+    @Published private(set) var reconnecting = false
+    @Published private(set) var trustError = ""
+    private var credential: Data?
+    private var restored = false
+    private var retry: DispatchWorkItem?
+
+    func restorePairing() {
+        guard !restored else { return }
+        restored = true
+        credential = TrustedPhone.load()
+        remembered = credential != nil
+        resumePhone()
+    }
+
+    func resumePhone() {
+        guard !active, let credential else { return }
+        #if SMOKE
+        listen(advertise: false, resume: credential)
+        #else
+        listen(advertise: true, resume: credential)
+        #endif
+    }
+
+    func forgetPhone() {
+        guard TrustedPhone.save(nil) else { trustError = "无法删除配对凭据"; return }
+        credential = nil
+        remembered = false
+        trustError = ""
+        stop("已忘记手机")
+    }
+
+    private func lost(_ message: String, delay: Double = 1) {
+        stop(message)
+        guard remembered else { return }
+        let item = DispatchWorkItem { [weak self] in self?.resumePhone() }
+        retry = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
     func start() { listen(advertise: true) }
 
     #if SMOKE
@@ -173,8 +213,9 @@ final class OloHost: ObservableObject {
     func loopback() { listen(advertise: false) }
     #endif
 
-    private func listen(advertise: Bool) {
+    private func listen(advertise: Bool, resume: Data? = nil) {
         stop()
+        reconnecting = resume != nil
         let params = OloLAN.parameters
         params.acceptLocalOnly = true
         #if SMOKE
@@ -186,20 +227,23 @@ final class OloHost: ObservableObject {
             active = true
             status = "正在发布 Bonjour 服务，请允许本地网络访问…"
             if advertise {
-                server.service = NWListener.Service(name: nil, type: OloLAN.service, domain: "local.")
+                server.service = NWListener.Service(name: resume.map(OloLAN.resumeName), type: OloLAN.service, domain: "local.")
                 server.serviceRegistrationUpdateHandler = { [weak self, weak server] change in
                     guard let self, let server, self.listener === server else { return }
                     switch change {
                     case .add(.service(let name, _, _, _)):
-                        self.status = "在 iPhone 上选择「\(name)」"
+                        if resume != nil { self.status = "正在等待已配对的手机"; return }
+                        self.status = "在手机上选择「\(name)」"
                     case .remove: self.status = "等待局域网恢复…"
                     default: break
                     }
                 }
             }
-            let timer = DispatchWorkItem { [weak self] in self?.stop("配对已过期") }
-            expiry = timer
-            DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: timer)
+            if resume == nil {
+                let timer = DispatchWorkItem { [weak self] in self?.lost("配对已过期") }
+                expiry = timer
+                DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: timer)
+            }
             server.stateUpdateHandler = { [weak self, weak server] state in
                 guard let self, let server, self.listener === server else { return }
                 switch state {
@@ -213,7 +257,8 @@ final class OloHost: ObservableObject {
                     print(error)
                     exit(1)
                     #else
-                    self.stop(OloLAN.denied(error) ? "请在系统设置中允许本地网络访问" : "监听失败，请检查局域网和本地网络权限")
+                    if OloLAN.denied(error) { self.stop("请在系统设置中允许本地网络访问") }
+                    else { self.lost("监听失败，请检查局域网和本地网络权限", delay: 8) }
                     #endif
                 case .cancelled: self.stop()
                 default: break
@@ -222,12 +267,12 @@ final class OloHost: ObservableObject {
             server.newConnectionHandler = { [weak self, weak server] connection in
                 guard let self, let server, self.listener === server, self.peer == nil
                 else { connection.cancel(); return }
-                let link = OloLink(connection, host: true)
+                let link = OloLink(connection, host: true, resume: resume)
                 self.peer = link
                 self.status = "正在建立连接…"
                 link.onCode = { [weak self, weak link] in
                     self?.code = link?.code
-                    self?.status = "请在自己的 iPhone 上输入此码（90 秒内）"
+                    self?.status = "请在手机上输入此码（90 秒内）"
                 }
                 link.onApproval = { [weak self] in
                     self?.awaitingApproval = true
@@ -235,7 +280,8 @@ final class OloHost: ObservableObject {
                 }
                 link.onOnline = { [weak self] in
                     self?.online = true
-                    self?.status = "已连接 iPhone"
+                    self?.reconnecting = false
+                    self?.status = "手机已连接"
                     #if SMOKE
                     if CommandLine.arguments.contains("--tts") { self?.prewarm() }
                     #else
@@ -249,7 +295,15 @@ final class OloHost: ObservableObject {
                            names.count <= 160, Set(names).count == names.count,
                            names.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 96 }) {
                             self.supportsCountdown = names.contains(PushCommand.timerCapability)
-                            self.pushNames = names.filter { $0 != PushCommand.timerCapability }
+                            self.pushNames = names.filter { $0 != PushCommand.timerCapability && $0 != OloLAN.resumeCapability }
+                            if names.contains(OloLAN.resumeCapability), let key = link.credential {
+                                if TrustedPhone.save(key) {
+                                    self.credential = key
+                                    self.remembered = true
+                                    self.trustError = ""
+                                    link.sendPayload(.remembered, Data())
+                                } else { self.trustError = "无法保存配对凭据" }
+                            }
                         }
                         return
                     }
@@ -270,13 +324,13 @@ final class OloHost: ObservableObject {
                                  spoken: spoken, stream: kind == .streamChat, expressive: kind == .streamChat || kind == .expressiveChat)
                 }
                 link.onEnd = { [weak self, weak link] in
-                    self?.stop(link?.reason ?? "已断开")
+                    self?.lost(link?.reason ?? "已断开")
                 }
                 link.start()
                 self.retire()
             }
             server.start(queue: .main)
-        } catch { stop("无法启动监听") }
+        } catch { lost("无法启动监听", delay: 8) }
     }
 
     func approve() {
@@ -292,6 +346,9 @@ final class OloHost: ObservableObject {
         listener = nil
     }
     func stop(_ message: String = "已断开") {
+        retry?.cancel()
+        retry = nil
+        reconnecting = false
         pairingID = UUID()
         finishPush(503, "手机已断开")
         supportsCountdown = false

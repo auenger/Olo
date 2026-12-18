@@ -383,6 +383,61 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         }
     }
 
+    private static let trustKey = "hub.reconnect.v1"
+    private var credential: Data?
+    private var foreground = false
+    private var restoring = false
+    private var retry: DispatchWorkItem?
+    private var backoff = 1
+    @Published private(set) var remembered = false
+    @Published private(set) var paused = false
+    @Published private(set) var trustError = ""
+    var recording: () -> Bool = { false }
+
+    func foregrounded() {
+        foreground = true
+        if credential == nil, let key = Data(base64Encoded: PhoneSecrets.read(Self.trustKey)), key.count == 32 {
+            credential = key
+            remembered = true
+        }
+        if browser == nil && !active { search() }
+    }
+
+    func backgrounded() {
+        foreground = false
+        disappear()
+        if active { stop() }
+    }
+
+    func pauseConnection() {
+        paused = remembered
+        stop()
+    }
+
+    func resumeConnection() {
+        paused = false
+        backoff = 1
+        search()
+    }
+
+    func forget() {
+        guard PhoneSecrets.save(Self.trustKey, "") else { trustError = "无法删除配对凭据"; return }
+        credential = nil
+        remembered = false
+        paused = false
+        trustError = ""
+        stop("已忘记 Mac")
+    }
+
+    private func retrySearch() {
+        guard foreground, remembered, !paused, !active else { return }
+        retry?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.search() }
+        retry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(backoff), execute: work)
+        backoff = min(30, backoff * 2)
+    }
+
     func appear() {
         guard monitor == nil else { return }
         let path = NWPathMonitor(requiredInterfaceType: .wifi)
@@ -400,18 +455,20 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     func disappear() {
         monitor?.cancel()
         monitor = nil
-        endSearch()
-        if active && !online { stop() }
+        if active && !online && !restoring { stop() }
+        if !foreground || !remembered || paused { endSearch() }
     }
 
     private func endSearch() {
+        retry?.cancel()
+        retry = nil
         browser?.cancel()
         browser = nil
         devices = []
     }
 
     func search() {
-        guard monitor != nil, !active else { return }
+        guard foreground, monitor != nil || (remembered && !paused), !active else { return }
         endSearch()
         discovery = "正在启动局域网搜索…"
         let scan = NWBrowser(for: .bonjour(type: OloLAN.service, domain: "local."), using: OloLAN.parameters)
@@ -422,32 +479,65 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             case .ready: self.discovery = "正在搜索附近的 Mac…"
             case .failed(let error), .waiting(let error):
                 self.devices = []
+                if !OloLAN.denied(error) { self.retrySearch() }
                 self.discovery = OloLAN.denied(error) ? "本地网络访问受限，请在设置中允许访问" : "搜索暂停，请检查局域网和本地网络权限"
             default: break
             }
         }
         scan.browseResultsChangedHandler = { [weak self, weak scan] results, _ in
             guard let self, let scan, self.browser === scan else { return }
-            self.devices = results.map(\.endpoint).sorted { String(describing: $0) < String(describing: $1) }
+            let endpoints = results.map(\.endpoint)
+            self.devices = endpoints.filter {
+                if case .service(let name, _, _, _) = $0 { return !name.hasPrefix(OloLAN.resumePrefix) }
+                return false
+            }.sorted { String(describing: $0) < String(describing: $1) }
+            guard !self.paused, let key = self.credential else { return }
+            let target = OloLAN.resumeName(key)
+            for endpoint in endpoints {
+                guard case .service(let name, _, _, _) = endpoint, name == target else { continue }
+                if self.waiting || self.speaking || self.recording() { self.retrySearch(); return }
+                self.connect(endpoint, resume: key) { [weak self] in self?.showExpression(.happy) }
+                break
+            }
         }
         scan.start(queue: .main)
     }
 
-    func connect(_ endpoint: NWEndpoint, eyes: @escaping () -> Void) {
-        guard !active, devices.contains(endpoint), case .service(let name, _, _, _) = endpoint else { return }
+    func connect(_ endpoint: NWEndpoint, resume: Data? = nil, eyes: @escaping () -> Void) {
+        guard foreground, !active, resume != nil || devices.contains(endpoint),
+              case .service(let service, _, _, _) = endpoint else { return }
+        restoring = resume != nil
+        let name = restoring ? "Olo Hub" : service
         endSearch()
         active = true
         deviceName = name
         code = PairingCode()
         status = "正在连接 \(name)…"
-        let client = OloLink(NWConnection(to: endpoint, using: OloLAN.parameters), host: false)
+        let client = OloLink(NWConnection(to: endpoint, using: OloLAN.parameters), host: false, resume: resume)
         client.pushNames = FacePlayer.pushNames + [PushCommand.timerCapability]
+        if resume == nil { client.pushNames.append(OloLAN.resumeCapability) }
+        client.onRemember = { [weak self] key in
+            guard let self else { return }
+            guard PhoneSecrets.save(Self.trustKey, key.base64EncodedString()) else {
+                self.trustError = "无法保存配对凭据"
+                return
+            }
+            self.trustError = ""
+            self.credential = key
+            self.remembered = true
+        }
         link = client
         client.onCode = { [weak self] in
             self?.status = "请输入 \(name) 窗口中的配对码"
             self?.entering = true
         }
-        client.onOnline = { [weak self] in
+        client.onOnline = { [weak self, weak client] in
+            if resume != nil, let self, self.waiting || self.speaking || self.recording() {
+                client?.close()
+                return
+            }
+            self?.backoff = 1
+            self?.paused = false
             self?.pi.cancel()
             self?.standalone.cancel()
             self?.waiting = false
@@ -472,30 +562,33 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     }
 
     func stop(_ message: String = "已断开") {
-        timeout?.cancel()
-        waiting = false
-        pi.cancel()
-        standalone.cancel()
+        let failedResume = restoring && !online
+        restoring = false
+        endSearch()
+        if !failedResume {
+            timeout?.cancel()
+            waiting = false
+            pi.cancel()
+            standalone.cancel()
+        }
         link?.onEnd = {}
         link?.close()
         link = nil
         active = false
         online = false
-        setCountdown(0)
-        mode = Self.independentMode
+        if !failedResume {
+            setCountdown(0)
+            mode = Self.independentMode
+        }
         entering = false
         code = PairingCode()
-        status = message
-        search()
+        status = remembered && !paused && foreground ? "等待自动重连" : message
+        if failedResume { retrySearch() } else { search() }
     }
 }
 
 struct ControllerPairingSheet: View {
     let onTestEyes: () -> Void
-    static func stopConnection() {
-        OloPhone.shared.disappear()
-        OloPhone.shared.stop()
-    }
     @ObservedObject private var phone = OloPhone.shared
     let voice: () -> Void
     @Environment(\.openURL) private var openURL
@@ -534,7 +627,7 @@ struct ControllerPairingSheet: View {
                     if phone.online {
                         Button(uiText("选择语音模式"), action: voice).buttonStyle(.borderedProminent)
                     }
-                    Button(uiText(phone.online ? "断开连接" : "取消配对"), role: .destructive) { phone.stop() }
+                    Button(uiText(phone.online ? "断开连接" : "取消配对"), role: .destructive) { phone.pauseConnection() }
                 }
             } else {
                 Divider()
@@ -559,6 +652,18 @@ struct ControllerPairingSheet: View {
                     }
                 }
             }
+            if phone.remembered {
+                HStack {
+                    if !phone.active {
+                        Button(uiText(phone.paused ? "恢复连接" : "暂停重连")) {
+                            if phone.paused { phone.resumeConnection() } else { phone.pauseConnection() }
+                        }.buttonStyle(.bordered)
+                    }
+                    Button(uiText("忘记 Mac"), role: .destructive) { phone.forget() }.buttonStyle(.bordered)
+                }
+                Text(uiText(phone.paused ? "已暂停自动重连" : "已记住 Mac，前台自动重连")).font(.footnote)
+            }
+            if !phone.trustError.isEmpty { Text(uiText(phone.trustError)).foregroundStyle(.red) }
             Text(uiText(phone.online ? "Mac 已接管对话。断开后恢复手机独立配置。" :
                  "两端加入同一 Wi-Fi，在 Olo Hub 点「开始配对」。选中设备并输入四位码，最后在 Mac 上批准。连接后语音由 Mac 处理，内网传输未加密。"))
                 .font(.footnote).foregroundStyle(.secondary)

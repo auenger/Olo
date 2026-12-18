@@ -4,10 +4,10 @@ package local.olo.core
 enum class Kind(val id: Int) {
     PING(21), PONG(22), EYES(23), TRANSCRIBE(24), TRANSCRIPT(26), REPLY(27), FAILURE(28),
     SYNTHESIZING(30), WAVE(31), STREAM(32), PART(33), TAIL(34), STOP(35), END(36),
-    EXPRESSIVE(37), REACTION(38), READY(39), PUSH(40), RECEIPT(41);
+    EXPRESSIVE(37), REACTION(38), READY(39), PUSH(40), RECEIPT(41), REMEMBERED(42);
 
     fun valid(size: Int, outgoing: Boolean): Boolean = when(this) {
-        PING, EYES -> !outgoing && size == 0
+        PING, EYES, REMEMBERED -> !outgoing && size == 0
         PONG -> outgoing && size == 0
         END -> !outgoing && size == 1
         STOP -> outgoing && size == 1
@@ -37,7 +37,18 @@ fun frame(record: ByteArray): ByteArray {
     return prefix + record
 }
 
-class Link(private val crypto: Crypto) {
+const val RESUME_CAPABILITY = "reconnect.v1"
+const val RESUME_PREFIX = "Olo-R-"
+
+fun resumeName(secret: ByteArray, hash: (ByteArray) -> ByteArray): String {
+    require(secret.size == 32)
+    return RESUME_PREFIX + hash("OloLink2/discovery".encodeToByteArray() + secret)
+        .take(12).joinToString("") { (it.toInt() and 255).toString(16).padStart(2,'0') }
+}
+
+class Link(private val crypto: Crypto, private val resume: ByteArray? = null) {
+    private var pairingKey: ByteArray? = null
+    val credential get() = if (phase == Phase.ONLINE) pairingKey?.copyOf() else null
     private enum class Phase { START, REVEAL, CODE, APPROVAL, ONLINE, CLOSED }
     private var phase = Phase.START
     private lateinit var commitment: ByteArray
@@ -63,14 +74,27 @@ class Link(private val crypto: Crypto) {
         val shared = crypto.agree(peer.copyOfRange(0,32))
         val prk = crypto.mac(salt, shared)
         fun derive(name: String) = crypto.mac(prk, name.encodeToByteArray() + byteArrayOf(1))
+        if (resume != null) {
+            require(resume.size == 32)
+            key = crypto.mac(resume, derive("OloLink2/resume"))
+            phase = Phase.CODE
+            return
+        }
+        pairingKey = derive("OloLink2/pairing")
         key = derive("OloLink2/frames")
         val number = derive("OloLink2/SAS").take(4).fold(0L) { n,b -> n * 256 + (b.toInt() and 255) }
         code = (number % 10000).toString().padStart(4,'0')
         phase = Phase.CODE
     }
 
+    fun reconnect(): ByteArray {
+        require(resume != null && phase == Phase.CODE)
+        phase = Phase.APPROVAL
+        return sign(byteArrayOf(19))
+    }
+
     fun confirm(input: String): ByteArray {
-        require(phase == Phase.CODE)
+        require(resume == null && phase == Phase.CODE)
         phase = Phase.CLOSED
         require(code == input) { "配对码错误，请在 Mac 重新开始配对" }
         code = ""

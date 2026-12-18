@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p build
 compile() {
-    swiftc -module-cache-path build/cache -target "$(uname -m)-apple-macos13.0" ../ios/Olo/OloLink/*.swift OloHub/{HubBuild,Host,PiMemory,AgentMonitor,AgentSummary,ControlAPI,Voice,Runtime,SentenceStream}.swift "$@"
+    swiftc -module-cache-path build/cache -target "$(uname -m)-apple-macos13.0" ../ios/Olo/OloLink/*.swift OloHub/{HubBuild,TrustedPhone,Host,PiMemory,AgentMonitor,AgentSummary,ControlAPI,Voice,Runtime,SentenceStream}.swift "$@"
 }
 if [[ ${1:-} == unit || ${1:-} == test ]]; then
     compile Checks/SentenceCheck.swift -o build/sentence-check
@@ -20,6 +20,7 @@ if [[ ${1:-} == push || ${1:-} == test || ${1:-} == unit || ${1:-} == voice || $
         build/smoke --voice "--$1" "$tmp/test.wav"
         exit
     fi
+    if [[ $1 == test ]]; then build/smoke --reconnect; fi
     exec build/smoke "--$1"
 fi
 identity=-

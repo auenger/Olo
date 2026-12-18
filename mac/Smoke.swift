@@ -64,6 +64,27 @@ struct Smoke {
         _ = try ios.handshake(approval)
         rejects { _ = try ios.handshake(approval) }
         rejects { _ = try ios.send(.eyes) }
+        let trust = ios.credential!
+        precondition(mac.credential == trust)
+        var resumed = OloWire(host: true, resume: trust)
+        var client = OloWire(host: false, resume: trust)
+        let reply = try client.handshake(resumed.challenge)!
+        let offer = try resumed.handshake(reply)!
+        let token = try client.handshake(offer)!
+        precondition(client.code == nil && resumed.code == nil)
+        rejects { _ = try resumed.handshake(proof) }
+        _ = try resumed.handshake(token)
+        rejects { _ = try client.handshake(approval) }
+        _ = try client.handshake(resumed.approve())
+        precondition(client.verified && resumed.verified && client.credential == nil)
+        var another = OloWire(host: true, resume: trust)
+        var invalid = OloWire(host: false, resume: Data(repeating: 0, count: 32))
+        let badHello = try invalid.handshake(another.challenge)!
+        let badOffer = try another.handshake(badHello)!
+        let badProof = try invalid.handshake(badOffer)!
+        rejects { _ = try another.handshake(token) }
+        rejects { _ = try another.handshake(badProof) }
+        rejects { _ = try another.approve() }
         let frame = try mac.send(.eyes)
         var altered = frame
         altered[10] ^= 1
@@ -126,6 +147,10 @@ struct Smoke {
         precondition(OloCountdown.label(90) == "01:30" && OloCountdown.label(3661) == "1:01:01")
         print("protocol + local cancellation + endpoint + intents OK")
         if CommandLine.arguments.contains("--unit") { return }
+        if CommandLine.arguments.contains("--reconnect") {
+            Task { @MainActor in await reconnectCheck() }
+            dispatchMain()
+        }
         let pushTest = CommandLine.arguments.contains("--push")
         if pushTest {
             host.api = ControlAPI(host: host, port: .any)
@@ -296,6 +321,54 @@ struct Smoke {
 }
 
 extension Smoke {
+    @MainActor static func reconnectCheck() async {
+        func wait(_ condition: () -> Bool) async {
+            for _ in 0..<300 {
+                if condition() { return }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            fatalError("reconnect timed out")
+        }
+        var saved: Data?
+        var approvals = 0
+        host.onReady = { port in
+            let link = OloLink(NWConnection(host: "127.0.0.1", port: port, using: .tcp), host: false)
+            phone = link
+            link.pushNames.append(OloLAN.resumeCapability)
+            link.onCode = { [weak link] in link?.submit(host.code!) }
+            link.onRemember = { saved = $0 }
+            link.start()
+        }
+        host.loopback()
+        await wait { host.awaitingApproval }
+        host.approve()
+        await wait { host.pushReady && saved != nil }
+        precondition(host.remembered && saved == TrustedPhone.load())
+        host.stop()
+        phone?.close()
+        let restarted = OloHost()
+        restarted.onReady = { port in
+            let link = OloLink(NWConnection(host: "127.0.0.1", port: port, using: .tcp), host: false, resume: saved)
+            phone = link
+            link.onCode = { fatalError("unexpected PIN") }
+            link.onEyes = { approvals += 1 }
+            link.start()
+        }
+        restarted.restorePairing()
+        await wait { restarted.pushReady }
+        restarted.testEyes()
+        await wait { approvals == 1 }
+        phone?.close()
+        await wait { !restarted.online }
+        await wait { restarted.pushReady }
+        restarted.testEyes()
+        await wait { approvals == 2 }
+        restarted.forgetPhone()
+        precondition(TrustedPhone.load() == nil && !restarted.active)
+        print("PASS: first pairing → new Hub → reconnect after drop → eye commands → forget")
+        exit(0)
+    }
+
     @MainActor static func testAPI() async {
         func check(_ body: String, _ code: Int, browser: Bool = false, endpoint: String = "/v1/push") async {
             let url = URL(string: host.apiStatus + (body.isEmpty ? "/v1/status" : endpoint))!

@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.nsd.*
 import android.os.*
+import android.util.Base64
+import java.security.MessageDigest
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
@@ -221,44 +223,136 @@ class CompanionState(val app: MainActivity) {
     fun navigate(target: String) {
         if(page=="语音播报" && target!=page && (speaking || generatingAudio)) stopOutput()
         if(target.isNotEmpty()) { cancelListening(); dim=false }
-        if(target != "连接 Mac") { discovery?.stop(); discovery = null }
         if(target.isNotEmpty()) lastPage=target
         page = target
         touch = now()
         if(target.isEmpty()) schedule()
-        else if(target == "连接 Mac" && hub == null) search()
+        updateDiscovery()
+    }
+
+    private var credential = runCatching {
+        val value = prefs.getString("hubTrust",null) ?: return@runCatching null
+        Base64.decode(Vault.read(value),Base64.NO_WRAP).takeIf { it.size == 32 }
+    }.getOrNull()
+    var remembered by mutableStateOf(credential != null)
+        private set
+    var paused by mutableStateOf(false)
+        private set
+    var trustError by mutableStateOf("")
+        private set
+    private var retryDiscovery: Job? = null
+    private var delaySeconds = 1
+    private var resolving = false
+    private var restoring = false
+    private val autoConnect get() = remembered && !paused
+
+    private fun remember(key: ByteArray) {
+        val saved = runCatching {
+            val token = Vault.seal(Base64.encodeToString(key,Base64.NO_WRAP))
+            prefs.edit().putString("hubTrust",token).commit()
+        }.getOrDefault(false)
+        if(!saved) { trustError="无法保存配对凭据"; return }
+        credential = key
+        remembered = true
+        trustError = ""
+    }
+    fun forget() {
+        if(!prefs.edit().remove("hubTrust").commit()) { trustError="无法删除配对凭据"; return }
+        credential=null
+        remembered=false
+        trustError=""
+        disconnect("已忘记 Mac")
+    }
+    fun resumeConnection() {
+        paused=false
+        delaySeconds=1
+        search()
+    }
+    private fun stopDiscovery() {
+        retryDiscovery?.cancel()
+        retryDiscovery=null
+        resolving=false
+        discovery?.stop()
+        discovery=null
+        devices=emptyList()
+    }
+    fun updateDiscovery() {
+        if(!foreground || hub!=null || (page!="连接 Mac" && !autoConnect)) stopDiscovery()
+        else if(discovery==null && retryDiscovery==null) search()
+    }
+    private fun retry() {
+        stopDiscovery()
+        if(!foreground || !autoConnect) return
+        retryDiscovery=scope.launch {
+            delay(delaySeconds*1000L)
+            delaySeconds=(delaySeconds*2).coerceAtMost(30)
+            retryDiscovery=null
+            updateDiscovery()
+        }
     }
     fun search() {
-        discovery?.stop()
-        devices = emptyList()
-        status = "正在搜索 · 请在 Olo Hub 开始配对"
-        discovery = Discovery(app.getSystemService(NsdManager::class.java),{ devices = it },{ status = it })
+        stopDiscovery()
+        if(!foreground || hub!=null || (page!="连接 Mac" && !autoConnect)) return
+        status = if(autoConnect) "等待自动重连" else "正在搜索 · 请在 Olo Hub 开始配对"
+        val target=credential?.let { key -> resumeName(key) { MessageDigest.getInstance("SHA-256").digest(it) } }
+        discovery = Discovery(app.getSystemService(NsdManager::class.java),{ found ->
+            devices = found.filterNot { it.serviceName.startsWith(RESUME_PREFIX) }
+            if(autoConnect && !resolving) found.firstOrNull { it.serviceName==target }?.let {
+                if(busy) retry() else pair(it,credential)
+            }
+        },{ status = it; resolving=false; if(autoConnect) retry() })
         discovery?.start()
     }
-    fun pair(service: NsdServiceInfo) {
-        if(hub != null || busy) return
+    fun pair(service: NsdServiceInfo, resume: ByteArray? = null) {
+        if(hub != null || busy || resolving || !foreground) return
+        val scan=discovery ?: return
+        resolving=true
         status = "连接中"
-        discovery?.resolve(service) { address ->
-            discovery?.stop()
-            discovery = null
+        scan.resolve(service) { address ->
+            if(!foreground || discovery!==scan) return@resolve
+            stopDiscovery()
+            if(busy) { retry(); return@resolve }
             pin = ""
+            restoring=resume!=null
             hub = Hub({ state ->
-                status = state
-                if(online) { navigate(""); dim=false; say("已连接 Olo Hub") }
-            },::receive,{ disconnect(it) }).also { it.connect(address) }
+                if(restoring && busy) {
+                    disconnect("等待自动重连")
+                } else {
+                    status = state
+                    if(online) {
+                        paused=false
+                        delaySeconds=1
+                        if(!restoring) { navigate(""); dim=false; say("已连接 Olo Hub") }
+                        restoring=false
+                    }
+                }
+            },::receive,{ disconnect(it) },resume,::remember).also { it.connect(address) }
         }
     }
     fun submit() { if(pin.length==4) { status = "等待 Mac 允许"; hub?.submit(pin); pin="" } }
-    fun disconnect(message: String = "已断开") {
+    fun disconnect() {
+        paused=remembered
+        disconnect("已断开")
+    }
+    private fun disconnect(message: String) {
+        val failedResume=restoring && !online
+        restoring=false
+        stopDiscovery()
         hub?.close()
         hub = null
         status = message
         pin = ""
-        timer = null
-        waiting = false
-        cancelListening()
-        stopOutput()
-        say(message)
+        if(!failedResume) {
+            timer = null
+            waiting = false
+            cancelListening()
+            stopOutput()
+            if(foreground) say(if(autoConnect) "连接中断，正在尝试重连" else message)
+        }
+        if(failedResume && autoConnect) {
+            status="等待自动重连"
+            retry()
+        } else updateDiscovery()
     }
     private fun push(data: ByteArray) {
         val split = data.indexOf(10)
@@ -477,8 +571,8 @@ class CompanionState(val app: MainActivity) {
     fun pause() {
         foreground=false
         camera.stop()
-        discovery?.stop()
-        discovery=null
+        stopDiscovery()
+        if(hub!=null && !online) disconnect("未连接")
         cancelListening()
         muted=true
         if(waiting) hub?.send(Kind.STOP,byteArrayOf(1))

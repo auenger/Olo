@@ -29,7 +29,7 @@ class Discovery(private val nsd: NsdManager, private val changed: (List<NsdServi
         runCatching { nsd.stopServiceDiscovery(this) }
     }
     fun resolve(service: NsdServiceInfo, connect: (InetSocketAddress) -> Unit) {
-        nsd.resolveService(service,object : NsdManager.ResolveListener {
+        runCatching { nsd.resolveService(service,object : NsdManager.ResolveListener {
             override fun onResolveFailed(info: NsdServiceInfo, code: Int) {
                 main.post { if(active) error("解析失败，请重新搜索") }
             }
@@ -42,7 +42,7 @@ class Discovery(private val nsd: NsdManager, private val changed: (List<NsdServi
                     }
                 }
             }
-        })
+        }) }.onFailure { if(active) error("解析失败，请重新搜索") }
     }
     override fun onServiceFound(info: NsdServiceInfo) {
         main.post { if(active) { found[info.serviceName] = info; changed(found.values.toList()) } }
@@ -59,7 +59,8 @@ class Discovery(private val nsd: NsdManager, private val changed: (List<NsdServi
 }
 
 class Hub(private val status: (String) -> Unit, private val receive: (Kind,ByteArray) -> Unit,
-          private val ended: (String) -> Unit) {
+          private val ended: (String) -> Unit, private val resume: ByteArray?,
+          private val remember: (ByteArray) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val socket = Socket()
     private val writer = Executors.newSingleThreadExecutor()
@@ -71,7 +72,7 @@ class Hub(private val status: (String) -> Unit, private val receive: (Kind,ByteA
     fun connect(address: InetSocketAddress) = thread(name="Olo Link") {
         var reason = "连接中断，请重新配对"
         try {
-            link = Link(JvmCrypto())
+            link = Link(JvmCrypto(),resume)
             socket.connect(address,7000)
             socket.soTimeout = 10000
             socket.tcpNoDelay = true
@@ -88,15 +89,19 @@ class Hub(private val status: (String) -> Unit, private val receive: (Kind,ByteA
             fun write(data: ByteArray) = socket.getOutputStream().write(frame(data))
             write(link.begin(read()))
             link.reveal(read())
-            post { status("输入配对码") }
-            reason = "配对超时，请重试"
-            val pin = digits.poll(90,TimeUnit.SECONDS) ?: return@thread
-            if(closed) return@thread
-            reason = "配对码错误，请重新配对"
-            val proof = link.confirm(pin)
-            reason = "Mac 未批准或配对超时"
-            write(proof)
-            socket.soTimeout = 90000
+            if (resume != null) {
+                write(link.reconnect())
+            } else {
+                post { status("输入配对码") }
+                reason = "配对超时，请重试"
+                val pin = digits.poll(90,TimeUnit.SECONDS) ?: return@thread
+                if(closed) return@thread
+                reason = "配对码错误，请重新配对"
+                val proof = link.confirm(pin)
+                reason = "Mac 未批准或配对超时"
+                write(proof)
+                socket.soTimeout = 90000
+            }
             link.approve(read())
             socket.soTimeout = 10000
             reason = "连接中断，请重新配对"
@@ -107,9 +112,12 @@ class Hub(private val status: (String) -> Unit, private val receive: (Kind,ByteA
                     send(Kind.PONG)
                     if(!announced) {
                         announced = true
-                        send(Kind.READY,JSONArray(Effects.names + "countdown.v1").toString().encodeToByteArray())
+                        val capabilities = Effects.names + "countdown.v1" + if(resume == null) listOf(RESUME_CAPABILITY) else emptyList()
+                        send(Kind.READY,JSONArray(capabilities).toString().encodeToByteArray())
                         post { status("已连接") }
                     }
+                } else if (kind == Kind.REMEMBERED) {
+                    link.credential?.let { key -> post { remember(key) } }
                 } else post { receive(kind,data) }
             }
         } catch (_: Exception) {

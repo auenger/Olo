@@ -89,9 +89,16 @@ On macOS 13 or later with Xcode installed, run this command.
 ./mac/install.sh
 ```
 
-The same command builds, installs and launches the Release app in `/Applications`. Updates keep preferences and Pi memory. Re-pair your phone after a restart. **Settings → Open Olo Hub at login** is optional.
+The same command builds, installs and launches the Release app in `/Applications`. Updates keep preferences and Pi memory. Pair once after upgrading both apps. Olo reconnects on the same LAN when Hub restarts or the phone app returns to the foreground. **Settings → Open Olo Hub at login** is optional.
 
 Join the same trusted LAN. Start pairing in Hub, then select the computer under **Settings → Connect Mac** on the phone. Enter the four-digit code and approve on the Mac. Return to the eyes and keep Olo in the foreground.
+
+#### Will Olo reconnect after I quit the phone app?
+
+Yes. Both iPhone and Android remember the last paired Mac. Once the phone confirms it has saved the pairing, you can quit Olo completely and reopen it. With Hub running on the same LAN, Olo automatically looks for it in the foreground. You can stay on the eyes screen and skip the four-digit code. Returning from the background also restarts discovery if the connection dropped.
+
+- **Disconnect** or **Pause reconnecting** temporarily stops automatic connections. Choose **Resume connection** to try again.
+- **Forget** removes the credential on that device. Pair manually to reconnect. Hub remembers one phone at a time.
 
 ### 3. Send a greeting
 

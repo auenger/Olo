@@ -117,7 +117,10 @@ struct FaceView: View {
             if phase != .active { player.drag = nil }
             controls.scene(phase)
             #if !OLO_SKIP_HUB
-            if phase == .background { ControllerPairingSheet.stopConnection() }
+            if phase == .active {
+                OloPhone.shared.recording = { [weak interaction = controls] in interaction?.listening == true }
+                OloPhone.shared.foregrounded()
+            } else if phase == .background { OloPhone.shared.backgrounded() }
             #endif
         }
         .onDisappear {

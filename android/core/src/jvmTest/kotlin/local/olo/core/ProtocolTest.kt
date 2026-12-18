@@ -27,9 +27,37 @@ class ProtocolTest {
         checkFrame("pong",link.send(Kind.PONG))
         checkFrame("ready",link.send(Kind.READY,"[\"下雪\",\"countdown.v1\"]".encodeToByteArray()))
         assertEquals(Kind.PUSH,link.receive(record("push")).first)
+        assertEquals(Kind.REMEMBERED,link.receive(record("remembered")).first)
         checkFrame("pcm",link.send(Kind.STREAM,byteArrayOf(0,0,1,0)))
         assertFails { link.send(Kind.STREAM,byteArrayOf(0)) }
     }
+    @Test fun resumeWithSwiftHub() {
+        link.begin(record("commit"))
+        link.reveal(record("reveal"))
+        link.confirm(ref.getProperty("digits"))
+        assertNull(link.credential)
+        link.approve(record("approved"))
+        val key = assertNotNull(link.credential)
+        assertEquals(ref.getProperty("discovery"),resumeName(key,JvmCrypto()::hash))
+        fun reconnect(secret: ByteArray): Link {
+            val peer=Link(JvmCrypto(ByteArray(32){4},ByteArray(32){4}),secret)
+            checkFrame("resumeHello",peer.begin(record("resumeCommit")))
+            peer.reveal(record("resumeReveal"))
+            assertFails { peer.confirm(ref.getProperty("digits")) }
+            return peer
+        }
+        val peer=reconnect(key)
+        checkFrame("resumeConfirm",peer.reconnect())
+        assertFails { peer.approve(record("approved")) }
+        peer.approve(record("resumeApproved"))
+        assertFails { peer.receive(record("ping")) }
+        assertEquals(Kind.PING,peer.receive(record("resumePing")).first)
+        checkFrame("resumePong",peer.send(Kind.PONG))
+        val invalid=reconnect(ByteArray(32))
+        invalid.reconnect()
+        assertFails { invalid.approve(record("resumeApproved")) }
+    }
+
     @Test fun wrongPinClosesSession() {
         link.begin(record("commit"))
         link.reveal(record("reveal"))

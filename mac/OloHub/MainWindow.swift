@@ -13,6 +13,7 @@ enum ControllerPage: String, CaseIterable {
 extension OloHost {
     var summary: String {
         if online { return "手机已连接" }
+        if reconnecting { return "等待自动重连" }
         if awaitingApproval { return "等待 Mac 批准" }
         if code != nil { return "等待输入配对码" }
         return active ? "配对中" : "未连接"
@@ -77,6 +78,7 @@ struct MainWindow: View {
         .preferredColorScheme(appearance.scheme)
         .onAppear {
             delegate.openController = openWindow
+            host.restorePairing()
             if UserDefaults.standard.object(forKey: "localControlAPI") as? Bool ?? true { host.api.start() }
         }
         .onChange(of: delegate.page) { page in
@@ -195,7 +197,10 @@ private struct DevicePanel: View {
                         .foregroundStyle(colors.body)
                 }
                 Spacer(minLength: 0)
-                if !host.active {
+                if !host.active && host.remembered {
+                    Button(uiText("恢复连接")) { host.resumePhone() }.buttonStyle(ActionStyle(primary: true))
+                }
+                if !host.active || host.reconnecting {
                     Button(uiText("开始配对")) { host.start() }.buttonStyle(ActionStyle(primary: true))
                 }
             }
@@ -221,10 +226,18 @@ private struct DevicePanel: View {
                     } else if host.awaitingApproval {
                         Button(uiText("允许配对")) { host.approve() }.buttonStyle(ActionStyle(primary: true))
                     }
-                    Button(uiText(host.online ? "断开连接" : "取消配对")) { host.stop() }
+                    Button(uiText(host.online ? "断开连接" : host.reconnecting ? "暂停重连" : "取消配对")) { host.stop() }
                         .buttonStyle(ActionStyle(primary: false))
                 }
             }
+            if host.remembered {
+                HStack {
+                    Text(uiText("重启后自动连接上次配对的手机")).foregroundStyle(colors.secondary)
+                    Spacer()
+                    Button(uiText("忘记手机"), role: .destructive) { host.forgetPhone() }
+                }
+            }
+            if !host.trustError.isEmpty { Text(uiText(host.trustError)).foregroundStyle(colors.spark) }
         }
         .padding(18)
         .background(colors.raised, in: RoundedRectangle(cornerRadius: 14))
@@ -232,6 +245,8 @@ private struct DevicePanel: View {
 
         if host.online {
             note("在手机设置选择转写或对话。音频和文字未加密，仅限可信内网测试。")
+        } else if host.reconnecting {
+            note("请在同一局域网打开手机上的 Olo。更换手机时点「开始配对」。")
         } else if host.code != nil {
             note("保留开头的 0，在出码后 90 秒内完成输入和批准。遇到陌生请求，请取消配对。")
         } else {

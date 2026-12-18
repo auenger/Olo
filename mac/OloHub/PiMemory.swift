@@ -37,7 +37,7 @@ final class PiMemory: ObservableObject {
 
     typealias Generate = (String,String) async -> String?
     static let shared = PiMemory(file: FileManager.default.urls(for: .applicationSupportDirectory,
-        in: .userDomainMask)[0].appendingPathComponent("Olo Hub/Pi/conversation.json"))
+        in: .userDomainMask)[0].appendingPathComponent(HubBuild.name + "/Pi/conversation.json"))
     @Published private(set) var state = State()
     @Published private(set) var status = ""
     @Published private(set) var error = ""

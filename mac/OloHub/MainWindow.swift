@@ -154,6 +154,10 @@ struct MainWindow: View {
                 .labelsHidden().pickerStyle(.segmented).frame(width: 204)
             }
             colors.line.frame(height: 1)
+            #if !OLO_DEVELOPMENT
+            LoginItem(colors: colors)
+            colors.line.frame(height: 1)
+            #endif
             Toggle(isOn: $showMenuIcon) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(uiText("在菜单栏显示 Olo Hub")).font(.headline)

@@ -9,7 +9,7 @@ final class ControlAPI {
     private var listener: NWListener?
     private var clients: [UUID: NWConnection] = [:]
 
-    init(host: OloHost, port: NWEndpoint.Port = 18766) { self.host = host; self.port = port }
+    init(host: OloHost, port: NWEndpoint.Port = NWEndpoint.Port(rawValue: HubBuild.port)!) { self.host = host; self.port = port }
 
     func start() {
         guard listener == nil else { return }
@@ -22,7 +22,7 @@ final class ControlAPI {
                 guard let self, let server, self.listener === server else { return }
                 switch state {
                 case .ready: self.host?.apiStatus = "http://" + self.address
-                case .waiting, .failed: self.stop("监听失败，请检查端口 18766")
+                case .waiting, .failed: self.stop("监听失败，请检查端口 \(self.port.rawValue)")
                 default: break
                 }
             }

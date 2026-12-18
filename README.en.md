@@ -83,12 +83,13 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 ### 2. Add Olo Hub if you want Mac control
 
-On macOS 13 or later with Xcode installed, run the following commands.
+On macOS 13 or later with Xcode installed, run this command.
 
 ```sh
-./mac/build.sh
-open "mac/build/Olo Hub.app"
+./mac/install.sh
 ```
+
+The same command builds, installs and launches the Release app in `/Applications`. Updates keep preferences and Pi memory. Re-pair your phone after a restart. **Settings → Open Olo Hub at login** is optional.
 
 Join the same trusted LAN. Start pairing in Hub, then select the computer under **Settings → Connect Mac** on the phone. Enter the four-digit code and approve on the Mac. Return to the eyes and keep Olo in the foreground.
 

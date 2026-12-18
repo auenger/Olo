@@ -171,7 +171,7 @@ actor PhraseCache {
     private var inflight: [String: Task<Data?, Never>] = [:]
 
     init(folder: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Olo Hub/IndexTTS")) {
+        .appendingPathComponent(HubBuild.name + "/IndexTTS")) {
         self.folder = folder
     }
 

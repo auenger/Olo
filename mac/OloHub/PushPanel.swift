@@ -89,7 +89,7 @@ struct PushPanel: View {
                 Button(uiText("复制 curl 示例")) {
                     let board = NSPasteboard.general
                     board.clearContents()
-                    board.setString(#"curl -sS http://127.0.0.1:18766/v1/push -H 'Content-Type: application/json' -d '{"text":"任务完成啦。","speak":true,"reaction":"庆祝"}'"#, forType: .string)
+                    board.setString(#"curl -sS http://127.0.0.1:\#(HubBuild.port)/v1/push -H 'Content-Type: application/json' -d '{"text":"任务完成啦。","speak":true,"reaction":"庆祝"}'"#, forType: .string)
                 }.buttonStyle(ActionStyle(primary: false))
             }
         }

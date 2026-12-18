@@ -802,5 +802,9 @@
   "老板，Pi 有个问题等你回答，请回到电脑查看。": "Pi has a question. Open Pi on your computer to answer it.",
   "Pi 这轮任务已手动停止。": "Pi was stopped manually.",
   "老板，Pi 任务异常中断了，请回到电脑查看。": "Pi stopped unexpectedly. Check your computer.",
-  "Pi 这轮任务已中断，原因未知。": "Pi was interrupted for an unknown reason."
+  "Pi 这轮任务已中断，原因未知。": "Pi was interrupted for an unknown reason.",
+  "登录 Mac 时启动 Olo Hub": "Open Olo Hub at login",
+  "请在系统设置的登录项中允许 Olo Hub。": "Allow Olo Hub in Login Items in System Settings.",
+  "打开登录项设置": "Open Login Items Settings",
+  "监听失败，请检查端口 18767": "Cannot listen. Check port 18767."
 }

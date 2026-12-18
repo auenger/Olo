@@ -86,9 +86,10 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 在 macOS 13 或更新版本上安装 Xcode，然后运行以下命令。
 
 ```sh
-./mac/build.sh
-open "mac/build/Olo Hub.app"
+./mac/install.sh
 ```
+
+首次安装和后续更新使用同一条命令。Release 版安装到 `/Applications` 并自动启动，保留偏好和 Pi 记忆。重启后需重新配对。可在「设置」中开启「登录 Mac 时启动 Olo Hub」。
 
 让手机和 Mac 加入同一可信局域网。在 Hub 点「开始配对」，手机打开「设置 → 连接 Mac」并选择电脑。输入四位码，在 Mac 确认，然后让手机回到眼睛画面并保持前台。
 

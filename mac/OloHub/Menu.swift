@@ -25,7 +25,7 @@ struct OloHub: App {
     @AppStorage("showMenuIcon") private var showMenuIcon = true
 
     var body: some Scene {
-        Window("Olo Hub", id: windowID) {
+        Window(HubBuild.name, id: windowID) {
             MainWindow(host: host, showMenuIcon: $showMenuIcon, delegate: delegate).id(language)
         }
         .defaultSize(width: 800, height: 540)

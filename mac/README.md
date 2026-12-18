@@ -1,13 +1,25 @@
 # Olo Hub
 
-macOS 13+，使用本机 Xcode 的 Swift 工具链。仓库根目录执行
+## 安装与更新
+
+使用 macOS 13 或更新版本和 Xcode，以能写入 `/Applications` 的登录用户在仓库根目录运行，勿加 sudo。
 
 ```sh
-./mac/build.sh
-open "mac/build/Olo Hub.app"
+./mac/install.sh
 ```
 
-也可以在 Finder 里双击生成的应用。构建产物仅适用于当前 CPU 架构，使用本地临时签名。若旧版正在运行，请先从菜单栏退出旧版再原地构建。
+同一命令适用于首次安装和后续更新。脚本先用 `-O -whole-module-optimization` 构建当前 CPU 架构的 Release 包，验证签名后退出同标识的旧进程，安装到 `/Applications/Olo Hub.app` 并启动。更新使用同卷原子交换，若启动检查失败会尝试还原旧包。更新会中断配对、倒计时和进行中的任务，请选空闲时操作。更新后需要重新配对。清理项目的 build 目录不会移除安装版。
+
+安装版沿用 `local.olo.hub`、原有偏好、Pi 会话和语音缓存。脚本不会重装用户级 Hooks。仅构建安装包可运行 `./mac/build.sh release`，输出到 `mac/build/Release/Olo Hub.app`。默认使用本机临时签名。若需固定开发签名，在不入库的 `mac/Signing.local.xcconfig` 写入 `CODE_SIGN_IDENTITY = 证书的40位SHA1指纹`。可用 `security find-identity -v -p codesigning` 查看本机证书。此流程面向本机使用，未做公证。
+
+## 独立开发版
+
+```sh
+./mac/build.sh dev
+open "mac/build/Olo Hub Dev.app"
+```
+
+省略参数也会构建开发版。它使用 `local.olo.hub.dev`、单独的 Olo Hub Dev 记忆和缓存目录、本机端口 18767，不提供登录启动开关。正式版端口仍为 18766，现有 Agent Hooks 继续连接正式版。
 
 ## 主窗口与设置
 
@@ -15,7 +27,7 @@ Olo Hub 启动时打开「连接设备」，可从 Dock 或应用切换器访问
 
 在侧栏「设置」（⌘,）中可选择「系统」「浅色」或「深色」，默认跟随 macOS。也可隐藏或恢复菜单栏图标，默认显示。两项偏好都会保存。侧栏使用透明双环标记，Dock 和 Finder 沿用原应用图标，菜单栏保留萤火虫眼睛。
 
-菜单栏提供状态、打开主窗口、连接后的表情测试和退出。应用不注册开机启动项。
+菜单栏提供状态、打开主窗口、连接后的表情测试和退出。「设置 → 登录 Mac 时启动 Olo Hub」默认关闭。开关直接读取 macOS 登录项状态。若系统要求批准，点「打开登录项设置」完成授权，切回 Hub 会刷新状态。它在当前用户登录后生效。
 
 ## Agent 监听
 
@@ -101,6 +113,6 @@ Pi RPC 按句读取 text_delta。优先要求简短结论和另起一段的详�
 
 Hub 内置 [5 条固定语音](Resources/Speech/README.md)，合成配置匹配或没有可用配置时可直接播放。清除运行时缓存会保留内置文件。
 
-Hub 将固定的 Codex 状态提醒和常用问候语按模型、音色、语速、情绪与完整句子缓存在 `~/Library/Caches/Olo Hub/IndexTTS`。命中时跳过合成等待。自定义文本和动态任务摘要不在固定句表中时不缓存。「主动控制 → 填入问候语」可预填问候、播报和挥手，需再点发送。「设置 → 常用语音缓存」可清除音频。如替换同名音色，请为新音色指定不同的名称。
+Hub 将固定的 Agent 状态提醒和常用问候语按模型、音色、语速、情绪与完整句子缓存在 `~/Library/Caches/Olo Hub/IndexTTS`。命中时跳过合成等待。自定义文本和动态任务摘要不在固定句表中时不缓存。「主动控制 → 填入问候语」可预填问候、播报和挥手，需再点发送。「设置 → 常用语音缓存」可清除音频。如替换同名音色，请为新音色指定不同的名称。
 
 `./mac/build.sh test` 覆盖临时文件的记忆存取与清空。随后运行 `mac/build/memory-check --live` 可验证本机 Pi、Qwen 和固定语音合成，测试对话使用临时目录，生成的固定语音可供 Hub 复用。

@@ -172,7 +172,7 @@ struct Smoke {
                         reminders += 1
                     } else if command.spoken && command.message != "完成啦。" {
                         precondition(command.reaction == "提醒提示" || command.cue == .celebrate || command.cue == .curious)
-                        precondition(command.message.contains("128") || command.message.contains("确认") || command.message.contains("等你回答"))
+                        precondition(command.message.contains("128") || command.message.contains("确认") || command.message.contains("等你回答") || command.message.contains("异常中断"))
                         precondition(wave != nil && (try! AVAudioPlayer(data: wave!)).duration > 0)
                         notices += 1
                         print("Agent audio", command.message, command.reaction ?? "")
@@ -346,7 +346,9 @@ extension Smoke {
             let data = try! JSONEncoder().encode(["session":"abc","turn": turn,"kind":kind,"project":"Demo","call":call,"result":kind == "Stop" ? result : nil].compactMapValues { $0 })
             await check(String(decoding: data, as: UTF8.self), 200, endpoint: "/v1/codex")
         }
-        precondition(host.monitor.actionOnly)
+        precondition(!host.monitor.actionOnly)
+        precondition(!AgentPhase.cancelled.initial.speak && AgentPhase.failure.initial.speak)
+        host.monitor.actionOnly = true
         precondition(AgentPhase.allCases.filter(host.monitor.allows) == [.approval,.question])
         await event("UserPromptSubmit")
         precondition(host.monitor.records.first?.phase == .running)
@@ -379,6 +381,21 @@ extension Smoke {
         host.monitor.summarize = false
         await event("Stop", turn: "C", result: "do not speak this")
         precondition(host.monitor.records.first?.note == AgentPhase.done.fallback)
+        await check(#"{"source":"unknown","kind":"Stop","session":"abc","turn":"Q","project":"Olo"}"#, 400, endpoint: "/v1/agent")
+        host.monitor.actionOnly = false
+        host.monitor.rules[.question] = AgentPhase.question.initial
+        for (source,kind,count) in [("claude","Question",4),("pi","PermissionRequest",5),("codex","StopFailure",6)] {
+            let event = ["project":"Olo","source":source,"kind":kind,"session":"same","turn":source == "claude" ? "" : "X","call":"test"]
+            let body = String(decoding: try! JSONEncoder().encode(event), as: UTF8.self)
+            for _ in 0..<2 { await check(body, 200, endpoint: "/v1/agent") }
+            for _ in 0..<300 where notices < count { try? await Task.sleep(nanoseconds: 100_000_000) }
+            precondition(notices == count && host.monitor.records.first?.source.rawValue == source)
+        }
+        print("PASS: Claude question, Pi approval, agent failure and duplicate events")
+        await event("UserInterrupt", turn: "manual")
+        precondition(host.monitor.records.first?.phase == .cancelled)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        precondition(notices == 6 && host.monitor.records.first?.delivery.contains("未设置") == true)
         host.monitor.enabled = false
         await event("UserPromptSubmit", turn: "D")
         precondition(host.monitor.records.isEmpty)

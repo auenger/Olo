@@ -148,7 +148,7 @@ enum IndexTTS {
 actor PhraseCache {
     static let shared = PhraseCache()
     static let greeting = "老板，你好呀！我是小欧。"
-    static let phrases = Set(AgentPhase.allCases.map(\.fallback) +
+    static let phrases = Set(AgentSource.allCases.flatMap { source in AgentPhase.allCases.map { source.fallback($0) } } +
         [greeting, "你好。", "你好，我是小欧。", "老板，你好。", "老板，我在。", "我在。", "早上好。", "晚上好。"])
     // SHA-256 of the same sorted, base64-encoded profile used for disk cache keys.
     static let bundledProfile = "6b813ecf6e24b4438493728a49fafeb139b414bf20fcb0c9d9e8f0f6efc510a6"

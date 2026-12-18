@@ -83,26 +83,30 @@ final class ControlAPI {
             guard let host = self.host else { self.close(id); return }
             let route = lines[0].split(separator: " ").prefix(2).joined(separator: " ")
             if route == "GET /v1/status" {
-                self.send(id, 200, ["online": host.online, "codexEnabled": host.monitor.enabled,
-                                   "codexSummary": host.monitor.enabled && host.monitor.summarize, "pushReady": host.pushReady,
+                self.send(id, 200, ["online": host.online, "codexEnabled": host.monitor.listens(.codex),
+                                   "agentSources": AgentSource.allCases.filter(host.monitor.listens).map { $0.rawValue },
+                                   "agentActionOnly": host.monitor.actionOnly,
+                                   "agentSummary": host.monitor.enabled && host.monitor.summarize,
+                                   "codexSummary": host.monitor.listens(.codex) && host.monitor.summarize, "pushReady": host.pushReady,
                                    "supportsCountdown": host.supportsCountdown,
                                    "countdownStatus": host.timerStatus,
                                    "countdownRemaining": host.countdown?.remaining() ?? 0,
                                    "busy": host.sending || host.turn.busy, "reactions": host.availableNames])
                 return
             }
-            guard route == "POST /v1/push" || route == "POST /v1/codex" else { self.reply(id, 404, "未知路径"); return }
+            guard route == "POST /v1/push" || route == "POST /v1/codex" || route == "POST /v1/agent" else { self.reply(id, 404, "未知路径"); return }
             guard headers["content-type"]?.lowercased().components(separatedBy: ";").first == "application/json",
                   let count = Int(headers["content-length"] ?? ""), (1...12288).contains(count) else {
                 self.reply(id, 400, "需要 application/json 与有效 Content-Length"); return
             }
             let body = bytes[split.upperBound...]
             if body.count < count { more(); return }
-            if route == "POST /v1/codex" {
-                guard body.count == count, let event = try? JSONDecoder().decode(CodexEvent.self, from: body), event.valid
-                else { self.reply(id, 400, "无效的 Codex 事件"); return }
+            if route != "POST /v1/push" {
+                guard body.count == count, let event = try? JSONDecoder().decode(AgentEvent.self, from: body), event.valid,
+                      route == "POST /v1/codex" ? event.agent == .codex : event.source != nil
+                else { self.reply(id, 400, "无效的 Agent 事件"); return }
                 host.monitor.receive(event)
-                self.reply(id, 200, host.monitor.enabled ? "已接收" : "监听已关闭")
+                self.reply(id, 200, host.monitor.listens(event.agent) ? "已接收" : "监听已关闭")
                 return
             }
             guard body.count == count, let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],

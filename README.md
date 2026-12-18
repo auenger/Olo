@@ -6,7 +6,7 @@
 
 **给你的 AI 一双眼睛。** 把闲置的手机横放在桌上，小欧会跟着你的脸转动眼睛，偶尔打个哈欠，或追一只萤火虫。说声「小欧小欧」就能聊天。连上 Mac，Codex 需要你回答问题时，它还会开口叫你。
 
-[Android](android/README.md) · [iPhone](ios/README.md) · [Olo Hub](mac/README.md) · [Codex 监听](mac/AGENT_MONITOR.md) · [HTTP API](mac/CONTROL.md) · [截图与素材](docs/LAUNCH.md)
+[Android](android/README.md) · [iPhone](ios/README.md) · [Olo Hub](mac/README.md) · [Agent 监听](mac/AGENT_MONITOR.md) · [HTTP API](mac/CONTROL.md) · [截图与素材](docs/LAUNCH.md)
 
 | 追萤火虫 | 下雪 | 开心 |
 | :---: | :---: | :---: |
@@ -49,15 +49,15 @@
 
 手机和 Mac 分别保存会话，配对时不会上传手机历史。Hub 一次连接一部手机，先后配对的手机共用这台 Mac 的 Pi 记忆。可在「设置 → Pi 人格与记忆」编辑、删除记录或开始新对话。
 
-### 让小欧在 Codex 需要你时开口
+### 让小欧播报 Codex、Claude Code 和 Pi 的任务进展
 
 > 老板，Codex 有个问题等你回答，请回到电脑查看。
 
 [试听提问提醒](mac/Resources/Speech/codex-question.wav) · [试听授权提醒](mac/Resources/Speech/codex-approval.wav) · [全部 5 条预置语音](mac/Resources/Speech/README.md)
 
-按 [Codex 接入说明](mac/AGENT_MONITOR.md) 安装并审核七项用户级 Hooks。默认只提醒授权和支持的结构化提问，普通工具调用不会播报。提问提醒依赖客户端发出对应事件，授权仍在 Codex 中完成。
+按 [Agent 接入说明](mac/AGENT_MONITOR.md) 安装 Hooks 和 Pi 扩展。在 Hub 里可以按来源开关监听，分别设置提问、授权、需要关注、任务完成和中断提醒。Agent 异常中断默认播报，用户取消、原因不明的中断和普通工具调用默认静音。授权仍在原工具中完成。
 
-关闭「仅在需要我操作时提醒」，就能为任务完成设置庆祝动效和语音。可选本地 Qwen 将最终回复压缩成一句口语。固定提醒和问候语可直接播放预置音频，动态回复另行合成。
+开启「仅在需要我操作时提醒」后，只有明确提问和授权会推送。可选本地 Qwen 将最终回复压缩成一句口语。固定提醒和问候语可直接播放预置音频，动态回复另行合成。
 
 | Agent 监听 · 演示数据 | 主动控制与倒计时 |
 | :---: | :---: |

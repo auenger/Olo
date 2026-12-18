@@ -63,3 +63,45 @@ with patch.object(bridge.http.client, "HTTPConnection") as connection:
     bridge.relay(dict(event,tool_name="Bash"))
     client.request.assert_not_called()
 print("PASS: hook merge, idempotence, removal, private input and code filtering")
+
+with tempfile.TemporaryDirectory() as temp:
+    home = Path(temp)
+    settings = home / "settings.json"
+    settings.write_text(json.dumps(initial))
+    for remove in (False, False, True):
+        subprocess.run([sys.executable, "-I", str(root / "install_agent_hooks.py")] + (["--remove"] if remove else []),
+                       env={**os.environ, "CODEX_HOME": str(home/"codex"), "CLAUDE_CONFIG_DIR":temp,
+                            "PI_CODING_AGENT_DIR":temp}, check=True, stdout=subprocess.DEVNULL)
+        config = json.loads(settings.read_bytes())
+        assert (home/"extensions/olo-hub/index.ts").exists() != remove
+        if remove:
+            assert config == initial
+        else:
+            assert len(config["hooks"]["Stop"]) == 2
+            assert config["hooks"]["PreToolUse"][0]["matcher"] == "^AskUserQuestion$"
+with patch.object(bridge.http.client, "HTTPConnection") as connection:
+    client = connection.return_value
+    client.getresponse.return_value.status = 200
+    client.getresponse.return_value.read.return_value = b'{"agentSources":["claude","pi"],"agentSummary":true}'
+    bridge.relay(dict(event, tool_name="Bash"),source="claude")
+    client.request.assert_not_called()
+    bridge.relay(dict(event, tool_name="AskUserQuestion",turn_id=None),source="claude")
+    notice = json.loads(client.request.call_args.args[2])
+    assert notice["kind"] == "Question" and notice["source"] == "claude" and not notice["turn"]
+    assert "sensitive" not in str(notice)
+    bridge.relay(dict(event,hook_event_name="Stop"),source="pi")
+    notice = json.loads(client.request.call_args.args[2])
+    assert notice["source"] == "pi" and notice["result"].strip() == "测试通过"
+print("PASS: Claude and Pi installation, removal, routing and privacy")
+
+with patch.object(bridge.http.client, "HTTPConnection") as connection:
+    client = connection.return_value
+    client.getresponse.return_value.status = 200
+    client.getresponse.return_value.read.return_value = b'{}'
+    for source, origin, expected in [("claude","system","StopFailure"),("claude","session","StopFailure"),
+                                    ("claude","user","UserInterrupt"),("pi",None,"Interrupt"),
+                                    ("codex",None,"UserInterrupt"),("codex","agent","StopFailure")]:
+        bridge.relay(dict(event,hook_event_name="Interrupt",source=origin),source=source)
+        notice = json.loads(client.request.call_args.args[2])
+        assert notice["kind"] == expected and "result" not in notice
+print("PASS: user cancellation, explicit failure and unknown interruption")

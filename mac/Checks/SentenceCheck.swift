@@ -17,8 +17,8 @@ struct SentenceCheck {
         defer { defaults.removePersistentDomain(forName: suite) }
         let monitor = AgentMonitor(host: monitorHost, defaults: defaults)
         monitor.summarize = false
-        func event(_ kind: CodexEvent.Kind, session: String = "A") {
-            monitor.receive(CodexEvent(kind: kind, session: session, turn: kind == .end ? "" : "1",
+        func event(_ kind: AgentEvent.Kind, session: String = "A") {
+            monitor.receive(AgentEvent(kind: kind, session: session, turn: kind == .end ? "" : "1",
                                        project: "Test", result: nil, call: nil))
         }
         event(.start)
@@ -34,6 +34,26 @@ struct SentenceCheck {
         event(.end, session: "B")
         precondition(monitor.records.first?.phase == .interrupted)
         print("PASS: equivalent and mismatched spoken numbers, early SessionEnd, late Stop, explicit interrupt")
+        func send(_ agent: AgentSource, _ kind: AgentEvent.Kind) {
+            monitor.receive(AgentEvent(source: agent, kind: kind, session: "A", turn: agent == .claude ? "" : "1",
+                                       project: "Test", result: nil, call: nil))
+        }
+        send(.claude, .start)
+        let first = monitor.records[0].turn
+        send(.pi, .start)
+        send(.claude, .question)
+        precondition(monitor.records[0].turn == first && monitor.records[0].note.contains("Claude Code"))
+        send(.pi, .failure)
+        precondition(monitor.records[0].phase == .failure && monitor.records[0].note.contains("Pi"))
+        send(.claude, .stop)
+        send(.claude, .stop)
+        send(.claude, .start)
+        precondition(monitor.records[0].turn != first && monitor.records.count == 5)
+        monitor.muted.insert(.pi)
+        send(.pi, .start)
+        precondition(!monitor.records.contains { $0.source == .pi })
+        precondition(AgentMonitor(host: monitorHost, defaults: defaults).muted == [.pi])
+        print("PASS: isolated sources, Claude turns, Pi failure and source preferences")
         var results: [String] = []
         let queue = SentenceStream(warm: nil, generate: { part in
             part == "第三句。" ? nil : Data(part.utf8)

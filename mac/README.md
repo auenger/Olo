@@ -19,7 +19,7 @@ Olo Hub 启动时打开「连接设备」，可从 Dock 或应用切换器访问
 
 ## Agent 监听
 
-在「Agent 监听」查看 Codex 任务状态、启用本地 Qwen 口语摘要并逐项配置手机播报和动效。安装和信任步骤见 [Codex 任务播报](AGENT_MONITOR.md)。
+在「Agent 监听」查看 Codex、Claude Code 和 Pi CLI 任务状态、启用本地 Qwen 口语摘要并逐项配置手机播报和动效。安装和信任步骤见 [Agent 任务播报](AGENT_MONITOR.md)。
 
 ## 主动控制
 

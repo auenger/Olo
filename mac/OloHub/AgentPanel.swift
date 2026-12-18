@@ -23,17 +23,22 @@ struct AgentPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(isOn: $monitor.enabled) {
-                Label(uiText("监听 Codex"), systemImage: "terminal").font(.headline)
+                Label(uiText("监听 Agent"), systemImage: "terminal").font(.headline)
             }
+            HStack(spacing: 16) {
+                ForEach(AgentSource.allCases, id: \.self) { source in
+                    Toggle(source.title, isOn: Binding(get: { !monitor.muted.contains(source) }, set: { on in
+                        if on { monitor.muted.remove(source) } else { monitor.muted.insert(source) }
+                    }))
+                }
+            }.toggleStyle(.checkbox).disabled(!monitor.enabled)
             DisclosureGroup(uiText("终端及第三方工具")) {
-                Text(uiText("安装并信任 Hooks 后，重新启动对应的 Codex 进程。用 /hooks 检查七项 Olo 钩子。先看最近任务，再检查手机通知规则。"))
+                Text(uiText("先安装 Olo 桥接脚本。Codex 和 Claude Code 用 /hooks 检查配置，Pi 用 /reload 加载扩展。重启已打开的终端会话后再试。"))
                     .font(.callout).foregroundStyle(colors.secondary).fixedSize(horizontal:false,vertical:true)
             }
             Toggle(uiText("仅在需要我操作时提醒"), isOn: $monitor.actionOnly)
-            if monitor.actionOnly {
-                Text(uiText("只有等待回答和请求授权会推送到手机。其他事件仅显示在 Mac 上。"))
-                    .font(.callout).foregroundStyle(colors.secondary)
-            }
+            Text(uiText(monitor.actionOnly ? "只有等待回答和请求授权会推送到手机。其他事件仅显示在 Mac 上。" : "按下方事件规则推送。普通工具调用不会触发通知。"))
+                .font(.callout).foregroundStyle(colors.secondary)
             HStack {
                 Circle().fill(monitor.lastEvent == nil ? colors.secondary : colors.firefly).frame(width: 7, height: 7)
                 if !host.apiStatus.hasPrefix("http") {
@@ -43,7 +48,7 @@ struct AgentPanel: View {
                 } else if let time = monitor.lastEvent {
                     Text(uiText("最近收到事件 · " + time.formatted(date: .omitted, time: .standard)))
                 } else {
-                    Text(uiText("等待事件 · 首次使用请在 Codex 设置的 Hooks 中信任 Olo"))
+                    Text(uiText("等待事件 · 请检查对应的 Hooks 或扩展"))
                 }
             }.font(.callout).foregroundStyle(colors.secondary)
             HStack {
@@ -54,7 +59,7 @@ struct AgentPanel: View {
                 }
             }
             if monitor.records.isEmpty {
-                Text(uiText("按项目和对话轮次显示进度。授权请求仅提醒，仍需在 Codex 中确认。"))
+                Text(uiText("按来源、项目和轮次显示进度。请在原工具中回答问题或确认授权。"))
                     .font(.callout).foregroundStyle(colors.body)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     .background(colors.raised, in: RoundedRectangle(cornerRadius: 12))
@@ -64,14 +69,15 @@ struct AgentPanel: View {
                         ForEach(monitor.records) { row in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
+                                    Text(row.source.title).font(.caption.bold()).foregroundStyle(colors.firefly)
                                     Text(row.project).fontWeight(.semibold).lineLimit(1)
                                     Text(String(row.turn.suffix(6))).font(.caption.monospaced()).foregroundStyle(colors.secondary)
                                     Spacer()
-                                    Text(uiText(row.phase.rawValue)).foregroundStyle(row.phase == .approval || row.phase == .question || row.phase == .attention ? colors.spark : colors.firefly)
+                                    Text(uiText(row.phase.label)).foregroundStyle(row.phase == .approval || row.phase == .question || row.phase == .attention || row.phase == .failure ? colors.spark : colors.firefly)
                                     Text(row.updated, style: .time).foregroundStyle(colors.secondary)
                                 }
                                 Text(uiText(row.note)).textSelection(.enabled)
-                                Text(uiText([row.summaryNote, row.delivery].filter { !$0.isEmpty }.joined(separator: " · ")))
+                                Text([row.summaryNote, row.delivery].filter { !$0.isEmpty }.map { uiText($0) }.joined(separator: " · "))
                                     .font(.caption).foregroundStyle(colors.secondary)
                             }
                             Divider()
@@ -99,7 +105,7 @@ struct AgentPanel: View {
             colors.line.frame(height: 1)
             Text(uiText("按事件设置通知")).font(.headline)
             Picker(uiText("事件"), selection: $phase) {
-                ForEach(AgentPhase.allCases, id: \.self) { item in Text(uiText(item.rawValue)).tag(item) }
+                ForEach(AgentPhase.allCases, id: \.self) { item in Text(uiText(item.label)).tag(item) }
             }
             Picker(uiText("手机通知"), selection: Binding(get: {
                 rule.wrappedValue.speak ? 2 : rule.wrappedValue.text ? 1 : 0
@@ -110,12 +116,16 @@ struct AgentPanel: View {
                 Text(uiText("关闭")).tag(0)
                 Text(uiText("文字")).tag(1)
                 Text(uiText("文字和播报")).tag(2)
-            }.pickerStyle(.segmented).disabled(!monitor.allows(phase))
+            }.pickerStyle(.segmented)
             Picker(uiText("附加动效"), selection: rule.effect) {
                 Text(uiText("无")).tag("")
                 ForEach(effects, id: \.self) { name in Text(uiText(name)).tag(name) }
             }
-            .disabled(!monitor.allows(phase))
+            if !monitor.allows(phase) {
+                Text(uiText("设置会保存。关闭「仅在需要我操作时提醒」后，此项才会推送。"))
+                    .font(.callout).foregroundStyle(colors.spark)
+                Button(uiText("按事件规则推送")) { monitor.actionOnly = false }
+            }
             Text(uiText("动效可以单独触发。手机需在眼睛画面，语音需要开启「朗读回复」。"))
                 .font(.callout).foregroundStyle(colors.secondary)
             HStack {

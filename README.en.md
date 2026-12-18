@@ -6,7 +6,7 @@
 
 **Give your AI a face.** Place a spare phone sideways on your desk. Olo follows your face, yawns and sometimes chases a firefly. Say “小欧小欧” (Xiǎo Ōu, Xiǎo Ōu) to start a conversation. Pair it with your Mac and it can tell you when Codex needs an answer.
 
-[Android](android/README.md) · [iPhone](ios/README.md) · [Olo Hub](mac/README.md) · [Codex hooks](mac/AGENT_MONITOR.md) · [HTTP API](mac/CONTROL.md) · [Gallery](docs/LAUNCH.md)
+[Android](android/README.md) · [iPhone](ios/README.md) · [Olo Hub](mac/README.md) · [Agent hooks](mac/AGENT_MONITOR.md) · [HTTP API](mac/CONTROL.md) · [Gallery](docs/LAUNCH.md)
 
 | Firefly | Snow | Happy |
 | :---: | :---: | :---: |
@@ -49,15 +49,15 @@ Pi can summarize long conversations as the context window fills up. Opt in to le
 
 The phone and Mac keep separate conversations. Pairing leaves mobile history on the phone. Hub accepts one phone at a time. Phones paired with the same Mac share its Pi memory. Edit notes or start a new chat under **Settings → Pi persona and memory**.
 
-### Hear when Codex needs you
+### Hear updates from Codex, Claude Code and Pi
 
 > Codex has a question for you. Come back to your computer to answer it.
 
 [Question alert in Mandarin](mac/Resources/Speech/codex-question.wav) · [Approval alert](mac/Resources/Speech/codex-approval.wav) · [All five built-in clips](mac/Resources/Speech/README.md)
 
-Review the [bridge](mac/codex_hook.py) and [installer](mac/install_codex_hooks.py). Run `/usr/bin/python3 -I mac/install_codex_hooks.py` from the repository root and review the seven user-level entries in Codex Settings → Hooks. By default, only permission requests and supported structured questions trigger alerts. Routine tool calls stay quiet. Question alerts depend on the client emitting the corresponding hook. Approvals stay in Codex.
+Review the [installer](mac/install_agent_hooks.py), [relay](mac/codex_hook.py) and [Pi extension](mac/pi_hook.ts). Run `/usr/bin/python3 -I mac/install_agent_hooks.py` from the project root. Check `/hooks` in Codex and Claude Code, review any trust prompts and run `/reload` in Pi. Approvals stay in the original tool.
 
-To hear completion updates, turn off the action-only filter in Agent Monitor and choose a voice alert and celebration effect. Optional local Qwen turns the final reply into a short spoken update. Standard alerts and greetings can play from bundled audio. Dynamic replies need speech synthesis.
+Choose which agents to monitor and how each event should sound. Agent failures trigger alerts by default. Manual cancellations, unexplained interruptions and routine tool calls stay quiet. The action-only filter limits phone alerts to explicit questions and approvals. Optional local Qwen turns the final reply into a short spoken update. Standard alerts and greetings can play from bundled audio. Dynamic replies need speech synthesis.
 
 | Agent monitor · Sample data | Direct control and countdown |
 | :---: | :---: |

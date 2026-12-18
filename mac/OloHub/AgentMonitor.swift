@@ -1,11 +1,28 @@
 import Foundation
 import Combine
 
-struct CodexEvent: Decodable {
+enum AgentSource: String, Codable, CaseIterable {
+    case codex, claude, pi
+    var title: String {
+        switch self {
+        case .codex: "Codex"
+        case .claude: "Claude Code"
+        case .pi: "Pi"
+        }
+    }
+
+    func fallback(_ phase: AgentPhase) -> String {
+        phase.fallback.replacingOccurrences(of: "Codex", with: title)
+    }
+}
+
+struct AgentEvent: Decodable {
+    var source: AgentSource?
+    var agent: AgentSource { source ?? .codex }
     enum Kind: String, Decodable {
         case start = "UserPromptSubmit", approval = "PermissionRequest", tool = "PostToolUse"
         case question = "Question", questionAsync = "QuestionAsync"
-        case stop = "Stop", interrupt = "Interrupt", end = "SessionEnd"
+        case cancelled = "UserInterrupt", failure = "StopFailure", stop = "Stop", interrupt = "Interrupt", end = "SessionEnd"
     }
     let kind: Kind
     let session: String
@@ -16,13 +33,14 @@ struct CodexEvent: Decodable {
 
     var valid: Bool {
         !session.isEmpty && session.count <= 128 && turn.count <= 128 && project.count <= 80 &&
-            (kind == .end || !turn.isEmpty) && (call?.count ?? 0) <= 128 &&
+            (kind == .end || agent == .claude || !turn.isEmpty) && (call?.count ?? 0) <= 128 &&
             (result == nil || kind == .stop)
     }
 }
 
 struct AgentRecord: Identifiable {
     let id = UUID()
+    let source: AgentSource
     let session: String
     let turn: String
     let project: String
@@ -54,6 +72,18 @@ final class AgentMonitor: ObservableObject {
             if !enabled { clear() }
         }
     }
+    @Published var muted: Set<AgentSource> {
+        didSet {
+            defaults.set(muted.map { $0.rawValue }, forKey: "agentMutedSources")
+            for row in records where muted.contains(row.source) {
+                jobs.removeValue(forKey: row.id)?.cancel()
+            }
+            records.removeAll { muted.contains($0.source) }
+        }
+    }
+
+    func listens(_ source: AgentSource) -> Bool { enabled && !muted.contains(source) }
+
     @Published var actionOnly: Bool {
         didSet { defaults.set(actionOnly, forKey: "agentActionOnly") }
     }
@@ -73,7 +103,8 @@ final class AgentMonitor: ObservableObject {
         self.host = host
         self.defaults = defaults
         enabled = defaults.object(forKey: "agentMonitor") as? Bool ?? true
-        actionOnly = defaults.object(forKey: "agentActionOnly") as? Bool ?? true
+        muted = Set((defaults.stringArray(forKey: "agentMutedSources") ?? []).compactMap(AgentSource.init(rawValue:)))
+        actionOnly = defaults.object(forKey: "agentActionOnly") as? Bool ?? false
         summarize = defaults.object(forKey: "agentSummaries") as? Bool ?? true
         rules = defaults.data(forKey: "agentRules").flatMap {
             try? JSONDecoder().decode([AgentPhase: AgentRule].self, from: $0)
@@ -87,13 +118,13 @@ final class AgentMonitor: ObservableObject {
         lastEvent = nil
     }
 
-    func receive(_ event: CodexEvent) {
-        guard enabled, event.valid else { return }
+    func receive(_ event: AgentEvent) {
+        guard listens(event.agent), event.valid else { return }
         lastEvent = Date()
         // SessionEnd has no result or interruption semantics. Mark unfinished
         // turns quietly and allow a late Stop or Interrupt to supersede it.
         if event.kind == .end {
-            for i in records.indices where records[i].session == event.session && !records[i].final {
+            for i in records.indices where records[i].source == event.agent && records[i].session == event.session && !records[i].final {
                 jobs.removeValue(forKey: records[i].id)?.cancel()
                 records[i].revision = UUID()
                 records[i].phase = .done
@@ -103,11 +134,17 @@ final class AgentMonitor: ObservableObject {
             }
             return
         }
-        let existing = records.firstIndex { $0.session == event.session && $0.turn == event.turn }
+        // Claude hooks do not consistently supply turn IDs. A prompt starts
+        // a new turn, and subsequent hooks belong to that session's latest turn.
+        let latest = records.first { $0.source == event.agent && $0.session == event.session }
+        let turn = event.turn.isEmpty
+            ? (event.kind == .start ? UUID().uuidString : latest?.turn ?? UUID().uuidString)
+            : event.turn
+        let existing = records.firstIndex { $0.source == event.agent && $0.session == event.session && $0.turn == turn }
         if let existing, records[existing].final ||
-            (records[existing].phase == .done && event.kind != .stop && event.kind != .interrupt) { return }
+            (records[existing].phase == .done && event.kind != .stop && event.kind != .interrupt && event.kind != .failure && event.kind != .cancelled) { return }
         if existing == nil && event.kind == .tool { return }
-        var record = existing.map { records[$0] } ?? AgentRecord(session: event.session, turn: event.turn, project: event.project)
+        var record = existing.map { records[$0] } ?? AgentRecord(source: event.agent, session: event.session, turn: turn, project: event.project)
         var notify = true
         switch event.kind {
         case .start:
@@ -140,6 +177,12 @@ final class AgentMonitor: ObservableObject {
         case .interrupt:
             record.phase = .interrupted
             record.final = true
+        case .cancelled:
+            record.phase = .cancelled
+            record.final = true
+        case .failure:
+            record.phase = .failure
+            record.final = true
         case .stop:
             record.phase = .done
             record.final = true
@@ -150,7 +193,7 @@ final class AgentMonitor: ObservableObject {
         record.updated = Date()
         record.delivery = ""
         let wantsSummary = event.kind == .stop && summarize && event.result?.isEmpty == false
-        record.note = wantsSummary ? "本地 Qwen 正在整理回复…" : record.phase.fallback
+        record.note = wantsSummary ? "本地 Qwen 正在整理回复…" : event.agent.fallback(record.phase)
         records.insert(record, at: 0)
         if records.count > 40 {
             let index = records.lastIndex(where: { $0.final && $0.id != record.id }) ?? records.count - 1
@@ -168,7 +211,7 @@ final class AgentMonitor: ObservableObject {
                 self.records[index].phase = summary.phase
                 self.records[index].note = summary.speech
             } else if wantsSummary {
-                self.records[index].note = AgentPhase.done.fallback
+                self.records[index].note = event.agent.fallback(.done)
                 self.records[index].summaryNote = "摘要未通过校验或模型不可用"
             }
             self.jobs[id] = nil
@@ -188,13 +231,13 @@ final class AgentMonitor: ObservableObject {
         }
         let row = records[index]
         guard allows(row.phase) else {
-            records[index].delivery = "仅 Mac 显示"
+            records[index].delivery = "仅 Mac · 只提醒授权和提问"
             return
         }
         let rule = rules[row.phase] ?? row.phase.initial
         let effect = host.availableNames.contains(rule.effect) ? rule.effect : nil
         guard rule.text || rule.speak || effect != nil else {
-            records[index].delivery = "仅 Mac 显示"
+            records[index].delivery = "仅 Mac · 此事件未设置通知或动效"
             return
         }
         records[index].delivery = "发送中…"

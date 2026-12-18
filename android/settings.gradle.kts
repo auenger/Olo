@@ -1,4 +1,6 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "Olo"
-include(":app", ":core")
+if (!providers.gradleProperty("oloAppleOnly").isPresent) include(":app")
+include(":shared")
+project(":shared").projectDir = file("../shared")

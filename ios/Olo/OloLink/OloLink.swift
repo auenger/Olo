@@ -1,15 +1,21 @@
 import Foundation
+#if os(iOS)
+import OloCore
+#else
 import CryptoKit
+#endif
 import Network
 import dnssd
 
 enum OloLAN {
+    #if !os(iOS)
     static let resumeCapability = "reconnect.v1"
     static let resumePrefix = "Olo-R-"
     static func resumeName(_ credential: Data) -> String {
         let hash = SHA256.hash(data: Data("OloLink2/discovery".utf8) + credential)
         return resumePrefix + hash.prefix(12).map { String(format: "%02x", $0) }.joined()
     }
+    #endif
     static let service = "_ololink._tcp"
     static var parameters: NWParameters {
         let p = NWParameters.tcp
@@ -25,6 +31,12 @@ enum OloLAN {
     }
 }
 
+#if os(iOS)
+enum OloWire {
+    typealias Kind = OloCore.Kind
+}
+#else
+// Hub and Swift protocol fixtures. Mobile clients use shared/PhoneSession.
 struct OloWire {
     static let maxWave = 2_000_000
     enum Kind: UInt8 {
@@ -363,3 +375,4 @@ final class OloLink {
         onOnline()
     }
 }
+#endif

@@ -5,7 +5,6 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
 import local.olo.core.*
-import org.json.JSONArray
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -58,67 +57,50 @@ class Discovery(private val nsd: NsdManager, private val changed: (List<NsdServi
     override fun onDiscoveryStopped(type: String) {}
 }
 
-class Hub(private val status: (String) -> Unit, private val receive: (Kind,ByteArray) -> Unit,
+class Hub(private val onCode: () -> Unit, private val onConnected: () -> Unit,
+          private val receive: (Kind,ByteArray) -> Unit,
           private val ended: (String) -> Unit, private val resume: ByteArray?,
           private val remember: (ByteArray) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val socket = Socket()
     private val writer = Executors.newSingleThreadExecutor()
     private val digits = ArrayBlockingQueue<String>(1)
-    private lateinit var link: Link
+    private lateinit var session: PhoneSession
     @Volatile private var closed = false
     private fun post(block: () -> Unit) { main.post { if(!closed) block() } }
 
     fun connect(address: InetSocketAddress) = thread(name="Olo Link") {
         var reason = "连接中断，请重新配对"
         try {
-            link = Link(JvmCrypto(),resume)
+            session = PhoneSession(JvmCrypto(),resume,Effects.names.toList())
             socket.connect(address,7000)
-            socket.soTimeout = 10000
             socket.tcpNoDelay = true
             val input = DataInputStream(socket.getInputStream())
-            fun read(online: Boolean = false): ByteArray {
-                val small = input.readUnsignedByte()
-                val size = when {
-                    online && small == 0 -> input.readInt().also { require(it in 42..2000041) }
-                    online -> small.also { require(it == 41) }
-                    else -> small.also { require(it == 33 || it == 65) }
-                }
-                return ByteArray(size).also { input.readFully(it) }
-            }
-            fun write(data: ByteArray) = socket.getOutputStream().write(frame(data))
-            write(link.begin(read()))
-            link.reveal(read())
-            if (resume != null) {
-                write(link.reconnect())
-            } else {
-                post { status("输入配对码") }
-                reason = "配对超时，请重试"
-                val pin = digits.poll(90,TimeUnit.SECONDS) ?: return@thread
-                if(closed) return@thread
-                reason = "配对码错误，请重新配对"
-                val proof = link.confirm(pin)
-                reason = "Mac 未批准或配对超时"
-                write(proof)
-                socket.soTimeout = 90000
-            }
-            link.approve(read())
-            socket.soTimeout = 10000
-            reason = "连接中断，请重新配对"
-            var announced = false
+            val output = socket.getOutputStream()
             while(!closed) {
-                val (kind,data) = link.receive(read(true))
-                if(kind == Kind.PING) {
-                    send(Kind.PONG)
-                    if(!announced) {
-                        announced = true
-                        val capabilities = Effects.names + "countdown.v1" + if(resume == null) listOf(RESUME_CAPABILITY) else emptyList()
-                        send(Kind.READY,JSONArray(capabilities).toString().encodeToByteArray())
-                        post { status("已连接") }
-                    }
-                } else if (kind == Kind.REMEMBERED) {
-                    link.credential?.let { key -> post { remember(key) } }
-                } else post { receive(kind,data) }
+                socket.soTimeout = session.timeoutSeconds * 1000
+                val header = session.readSize(input.readUnsignedByte())
+                val size = if(header == 4) session.extendedSize(input.readInt()) else header
+                val record = ByteArray(size).also { input.readFully(it) }
+                // Heartbeats and asynchronously queued payloads share one TX sequence.
+                val step = synchronized(session) {
+                    session.accept(record).also { it.outbound?.let(output::write) }
+                }
+                if(step.needsCode) {
+                    post(onCode)
+                    reason = "配对超时，请重试"
+                    val pin = digits.poll(session.timeoutSeconds.toLong(),TimeUnit.SECONDS) ?: return@thread
+                    if(closed) return@thread
+                    reason = "配对码错误，请重新配对"
+                    output.write(session.submit(pin))
+                    reason = "Mac 未批准或配对超时"
+                }
+                if(step.connected) {
+                    reason = "连接中断，请重新配对"
+                    post(onConnected)
+                }
+                step.credential?.let { key -> post { remember(key) } }
+                step.kind?.let { kind -> post { receive(kind,requireNotNull(step.payload)) } }
             }
         } catch (_: Exception) {
             // A pending read is also interrupted by a local disconnect.
@@ -133,7 +115,7 @@ class Hub(private val status: (String) -> Unit, private val receive: (Kind,ByteA
         if(closed) return
         runCatching {
             writer.execute {
-                try { socket.getOutputStream().write(frame(link.send(kind,data))) }
+                try { synchronized(session) { socket.getOutputStream().write(session.send(kind,data)) } }
                 catch (_: Exception) { runCatching { socket.close() } }
             }
         }

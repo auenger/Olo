@@ -27,6 +27,7 @@ struct PushCommand: Codable {
     }
 }
 
+#if !os(iOS)
 // One authenticated record keeps a notification and its optional WAV atomic.
 struct PushPacket: Codable {
     let id: UUID
@@ -54,6 +55,8 @@ struct PushReceipt: Codable {
     let accepted: Bool
     let message: String
 }
+
+#endif
 
 // Both endpoints run locally after the receipt. No per-second network traffic.
 struct OloCountdown {

@@ -40,6 +40,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 000000000000000000000009 /* Build configuration list for PBXNativeTarget "Olo" */;
 			buildPhases = (
+				000000000000000000000016 /* Build OloCore */,
 				000000000000000000000007 /* Sources */,
 				000000000000000000000014 /* Resources */,
 			);
@@ -91,6 +92,21 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		000000000000000000000016 /* Build OloCore */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Build OloCore";
+			outputPaths = ("$(BUILT_PRODUCTS_DIR)/OloCore.framework/OloCore",);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"$SRCROOT/../shared/build-apple.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		000000000000000000000007 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -128,7 +144,10 @@
 			baseConfigurationReference = 000000000000000000000015 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)",);
+				OTHER_LDFLAGS = ("$(inherited)", "-framework", OloCore, "-lsqlite3",);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "开启人脸跟随后，使用前置相机在本机检测脸的位置，让眼睛跟随你。画面不会保存或上传。";
@@ -152,7 +171,10 @@
 			baseConfigurationReference = 000000000000000000000015 /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CURRENT_PROJECT_VERSION = 24;
+				CURRENT_PROJECT_VERSION = 25;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(BUILT_PRODUCTS_DIR)",);
+				OTHER_LDFLAGS = ("$(inherited)", "-framework", OloCore, "-lsqlite3",);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_NSCameraUsageDescription = "开启人脸跟随后，使用前置相机在本机检测脸的位置，让眼睛跟随你。画面不会保存或上传。";

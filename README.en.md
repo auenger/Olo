@@ -72,6 +72,8 @@ cd Olo
 
 ### 1. Choose a mobile app
 
+Both phones use the [Kotlin Multiplatform module](shared/README.md) for the wire protocol, PIN pairing, automatic reconnection and push receipts. The UI stays native with SwiftUI on iPhone and Jetpack Compose on Android.
+
 **[Android 9+](android/README.md)** requires JDK 17, Android SDK Platform 37.0, Build Tools 36.0.0, Platform Tools, Node.js and npm. Set `ANDROID_HOME` if needed. The default ARM64 debug build downloads and verifies the Vosk Mandarin model on first use.
 
 ```sh
@@ -79,7 +81,7 @@ cd Olo
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**[iOS 17+](ios/README.md)** requires Xcode 16 or later. Open `ios/Olo.xcodeproj`, choose your signing team and bundle ID, select your iPhone and press ⌘R.
+**[iOS 17+](ios/README.md)** requires JDK 17 and Xcode 16 or later. Open `ios/Olo.xcodeproj`, choose your signing team and bundle ID, select your iPhone and press ⌘R.
 
 ### 2. Add Olo Hub if you want Mac control
 

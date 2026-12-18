@@ -38,15 +38,15 @@ cd android
 
 ## 模块和验证
 
-`core/commonMain` 负责协议、配对校验、帧序号、动效目录、随机池、倒计时和语音判断。Android 通过 JVM 目标使用共享代码和平台密码库。KMP 声明了 iOS 目标，尚未接入现有 SwiftUI 客户端。`app` 负责 Compose、NSD、音频、CameraX 和 ML Kit。
+Android 和 iOS 都接入了根目录的 [shared](../shared/README.md)。手机端共用配对、帧校验、重连策略和推送协议。Android 通过 JVM 目标调用共享代码，保留 Compose、NSD、Socket、Keystore、音频、CameraX 和 ML Kit。
 
-- `./gradlew :core:jvmTest` 验证 Swift 互通数据和行为边界。测试数据使用固定测试输入，生产配对每次重新生成随机密钥。
+- `./gradlew :shared:jvmTest` 验证 Swift 互通数据和行为边界。测试数据使用固定测试输入，生产配对每次重新生成随机密钥。
 - `./build.sh :app:assembleDebugAndroidTest` 可构建额外测试包。`ScreenTest.pinnedPreview` 检查滚动菜单时小窗的位置，`ScreenTest.settingsAndEffects` 覆盖三个分类、重播和切换设置页。离线识别测试需预先在调试应用 cache 目录放入 16 kHz 单声道有符号 16 位小端合成音频 `wake.pcm`（小欧小欧）和 `question.pcm`（你好，请用一句话介绍自己）。跨设备用例需测试专用 OloQA 服务和临时配对码，常规运行会跳过。
 - 在仓库根目录用下列命令验证 Swift 协议样例是否变化。
 
 ```sh
-swiftc ios/Olo/OloLink/{OloLink,Reaction}.swift android/core/src/jvmTest/resources/main.swift -o /tmp/olo-vectors
-/tmp/olo-vectors | diff - android/core/src/jvmTest/resources/swift.properties
+swiftc ios/Olo/OloLink/{OloLink,Reaction}.swift shared/src/jvmTest/resources/main.swift -o /tmp/olo-vectors
+/tmp/olo-vectors | diff - shared/src/jvmTest/resources/swift.properties
 ```
 
 眼睛绘制和动作复用了 [Orbit v0.1.2](https://github.com/dinosaurmike/Orbit/tree/v0.1.2) 的 EyeDrawing.kt 和 Expressions.kt，保留[原作者及 Olo 贡献者的 MIT 声明](../LICENSE)。

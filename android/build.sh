@@ -14,4 +14,4 @@ if [[ ! -f "$model" ]]; then
     echo "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba  $tmp" | shasum -a 256 -c -
     mv "$tmp" "$model"
 fi
-./gradlew -PoloArm64 -PoloMandarin="$assets" :core:jvmTest :app:assembleDebug "$@"
+./gradlew -PoloArm64 -PoloMandarin="$assets" :shared:jvmTest :app:assembleDebug "$@"

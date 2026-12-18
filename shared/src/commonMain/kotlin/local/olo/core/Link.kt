@@ -2,8 +2,8 @@ package local.olo.core
 
 // The protocol's historical "/iOS" label identifies the phone role on both platforms.
 enum class Kind(val id: Int) {
-    PING(21), PONG(22), EYES(23), TRANSCRIBE(24), TRANSCRIPT(26), REPLY(27), FAILURE(28),
-    SYNTHESIZING(30), WAVE(31), STREAM(32), PART(33), TAIL(34), STOP(35), END(36),
+    PING(21), PONG(22), EYES(23), TRANSCRIBE(24), CHAT(25), TRANSCRIPT(26), REPLY(27), FAILURE(28),
+    SPOKEN_CHAT(29), SYNTHESIZING(30), WAVE(31), STREAM(32), PART(33), TAIL(34), STOP(35), END(36),
     EXPRESSIVE(37), REACTION(38), READY(39), PUSH(40), RECEIPT(41), REMEMBERED(42);
 
     fun valid(size: Int, outgoing: Boolean): Boolean = when(this) {
@@ -15,7 +15,7 @@ enum class Kind(val id: Int) {
         RECEIPT -> outgoing && size in 1..1024
         PUSH -> !outgoing && size in 1..2000000
         REACTION -> !outgoing && size in 1..32
-        TRANSCRIBE, EXPRESSIVE, STREAM -> outgoing && size in 2..480000 && size % 2 == 0
+        TRANSCRIBE, CHAT, SPOKEN_CHAT, EXPRESSIVE, STREAM -> outgoing && size in 2..480000 && size % 2 == 0
         WAVE, PART -> !outgoing && size in 44..2000000
         else -> !outgoing && size in 1..8192
     }
@@ -46,11 +46,12 @@ fun resumeName(secret: ByteArray, hash: (ByteArray) -> ByteArray): String {
         .take(12).joinToString("") { (it.toInt() and 255).toString(16).padStart(2,'0') }
 }
 
-class Link(private val crypto: Crypto, private val resume: ByteArray? = null) {
+internal class Link(private val crypto: Crypto, private val resume: ByteArray? = null) {
     private var pairingKey: ByteArray? = null
     val credential get() = if (phase == Phase.ONLINE) pairingKey?.copyOf() else null
-    private enum class Phase { START, REVEAL, CODE, APPROVAL, ONLINE, CLOSED }
-    private var phase = Phase.START
+    internal enum class Phase { START, REVEAL, CODE, APPROVAL, ONLINE, CLOSED }
+    internal var phase = Phase.START
+        private set
     private lateinit var commitment: ByteArray
     private lateinit var key: ByteArray
     private var code = ""
@@ -72,6 +73,7 @@ class Link(private val crypto: Crypto, private val resume: ByteArray? = null) {
         require(crypto.equal(commitment, crypto.hash(hub + "/commit".encodeToByteArray() + peer)))
         val salt = crypto.hash(hub + peer + "/iOS".encodeToByteArray() + crypto.hello)
         val shared = crypto.agree(peer.copyOfRange(0,32))
+        require(shared.size == 32 && shared.any { it != 0.toByte() })
         val prk = crypto.mac(salt, shared)
         fun derive(name: String) = crypto.mac(prk, name.encodeToByteArray() + byteArrayOf(1))
         if (resume != null) {

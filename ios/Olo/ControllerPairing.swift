@@ -1,5 +1,6 @@
 import SwiftUI
 import Network
+import OloCore
 import AVFoundation
 
 enum VoiceMode: String, CaseIterable {
@@ -82,7 +83,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         old?.stop()
         speaker.stopSpeaking(at: .immediate)
         releaseOutput()
-        if cancel { link?.sendPayload(.stopSpeech, Data([1])) }
+        if cancel { link?.sendPayload(.stop, Data([1])) }
     }
 
     private func releaseOutput() {
@@ -203,7 +204,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     @Published private(set) var transcript = ""
     @Published private(set) var response = ""
     private var timeout: DispatchWorkItem?
-    private var link: OloLink?
+    private var link: MobileLink?
     private var browser: NWBrowser?
     private var monitor: NWPathMonitor?
 
@@ -237,7 +238,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         let timer = DispatchWorkItem { [weak self] in self?.stop("语音超时，请重新配对") }
         timeout = timer
         DispatchQueue.main.asyncAfter(deadline: .now() + (macVoice ? 155 : 70), execute: timer)
-        link?.sendPayload(mode == .chat ? (macVoice ? .streamChat : .expressiveChat) : .transcribe, pcm)
+        link?.sendPayload(mode == .chat ? (macVoice ? .stream : .expressive) : .transcribe, pcm)
     }
 
     private func respond(_ text: String) {
@@ -292,11 +293,12 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     var preparePush: (PushCommand) -> Bool = { _ in false }
 
     private func receivePush(_ data: Data) {
-        guard let (packet, wave) = PushPacket.decode(data) else { return }
-        let command = packet.command
+        guard let packet = try? PhonePush.companion.decode(data: data.coreBytes) else { return }
+        let wave = packet.wave?.nativeData
+        let command = PushCommand(text: packet.text, speak: packet.speak, reaction: packet.reaction,
+                                  countdownSeconds: packet.countdownSeconds?.intValue)
         func acknowledge(_ accepted: Bool, _ message: String) {
-            let receipt = PushReceipt(id: packet.id, accepted: accepted, message: message)
-            if let bytes = try? JSONEncoder().encode(receipt) { link?.sendPayload(.receipt, bytes) }
+            link?.sendPayload(.receipt, packet.receipt(accepted: accepted, message: message).nativeData)
         }
         if let seconds = command.countdownSeconds {
             guard online, UIApplication.shared.applicationState == .active else {
@@ -340,22 +342,22 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
                 if speaking { showReaction() }
             }
             return
-        case .wave, .wavePart:
+        case .wave, .part:
             guard synthesizing, receivedParts < 3 else { return }
             receivedParts += 1
             if !muted { pending.append(.wave(data)) }
-            if kind == .wavePart { playNext(); return }
+            if kind == .part { playNext(); return }
         case .transcript:
             transcript = String(decoding: data, as: UTF8.self)
             if mode == .chat { return }
-        case .speechEnd:
+        case .end:
             guard synthesizing else { return }
         case .synthesizing:
             if !synthesizing { textAt = ProcessInfo.processInfo.systemUptime }
             response = String(decoding: data, as: UTF8.self)
             synthesizing = true
             return
-        case .speechTail:
+        case .tail:
             guard synthesizing else { return }
             if !muted { pending.append(.speech(String(decoding: data, as: UTF8.self))) }
         case .reply:
@@ -384,21 +386,18 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     }
 
     private static let trustKey = "hub.reconnect.v1"
-    private var credential: Data?
+    private let reconnect = Reconnect()
     private var foreground = false
-    private var restoring = false
     private var retry: DispatchWorkItem?
-    private var backoff = 1
-    @Published private(set) var remembered = false
-    @Published private(set) var paused = false
+    var remembered: Bool { reconnect.remembered }
+    var paused: Bool { reconnect.paused }
     @Published private(set) var trustError = ""
     var recording: () -> Bool = { false }
 
     func foregrounded() {
         foreground = true
-        if credential == nil, let key = Data(base64Encoded: PhoneSecrets.read(Self.trustKey)), key.count == 32 {
-            credential = key
-            remembered = true
+        if !remembered, let key = Data(base64Encoded: PhoneSecrets.read(Self.trustKey)) {
+            reconnect.remember(secret: key.coreBytes, crypto: AppleLinkCrypto())
         }
         if browser == nil && !active { search() }
     }
@@ -410,32 +409,29 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     }
 
     func pauseConnection() {
-        paused = remembered
+        reconnect.pause()
         stop()
     }
 
     func resumeConnection() {
-        paused = false
-        backoff = 1
+        reconnect.resume()
         search()
     }
 
     func forget() {
         guard PhoneSecrets.save(Self.trustKey, "") else { trustError = "无法删除配对凭据"; return }
-        credential = nil
-        remembered = false
-        paused = false
+        reconnect.forget()
         trustError = ""
         stop("已忘记 Mac")
     }
 
     private func retrySearch() {
-        guard foreground, remembered, !paused, !active else { return }
+        let delay = reconnect.nextRetry(foreground: foreground, active: active)
+        guard delay > 0 else { return }
         retry?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.search() }
         retry = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(backoff), execute: work)
-        backoff = min(30, backoff * 2)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(Int(delay)), execute: work)
     }
 
     func appear() {
@@ -455,8 +451,8 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     func disappear() {
         monitor?.cancel()
         monitor = nil
-        if active && !online && !restoring { stop() }
-        if !foreground || !remembered || paused { endSearch() }
+        if active && !online && !reconnect.restoring { stop() }
+        if !reconnect.shouldBrowse(foreground: foreground, pairingPage: false, active: active) { endSearch() }
     }
 
     private func endSearch() {
@@ -468,7 +464,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     }
 
     func search() {
-        guard foreground, monitor != nil || (remembered && !paused), !active else { return }
+        guard reconnect.shouldBrowse(foreground: foreground, pairingPage: monitor != nil, active: active) else { return }
         endSearch()
         discovery = "正在启动局域网搜索…"
         let scan = NWBrowser(for: .bonjour(type: OloLAN.service, domain: "local."), using: OloLAN.parameters)
@@ -486,36 +482,38 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         }
         scan.browseResultsChangedHandler = { [weak self, weak scan] results, _ in
             guard let self, let scan, self.browser === scan else { return }
-            let endpoints = results.map(\.endpoint)
-            self.devices = endpoints.filter {
-                if case .service(let name, _, _, _) = $0 { return !name.hasPrefix(OloLAN.resumePrefix) }
-                return false
-            }.sorted { String(describing: $0) < String(describing: $1) }
-            guard !self.paused, let key = self.credential else { return }
-            let target = OloLAN.resumeName(key)
-            for endpoint in endpoints {
-                guard case .service(let name, _, _, _) = endpoint, name == target else { continue }
-                if self.waiting || self.speaking || self.recording() { self.retrySearch(); return }
-                self.connect(endpoint, resume: key) { [weak self] in self?.showExpression(.happy) }
-                break
+            let busy = self.waiting || self.speaking || self.recording()
+            var visible = [NWEndpoint]()
+            for result in results {
+                guard case .service(let name, _, _, _) = result.endpoint else { continue }
+                switch self.reconnect.inspect(name: name, busy: busy) {
+                case .manual: visible.append(result.endpoint)
+                case .retry: self.retrySearch()
+                case .resume:
+                    self.connect(result.endpoint) { [weak self] in
+                        self?.showExpression(.happy)
+                    }
+                    return
+                default: break
+                }
             }
+            self.devices = visible.sorted { String(describing: $0) < String(describing: $1) }
         }
         scan.start(queue: .main)
     }
 
-    func connect(_ endpoint: NWEndpoint, resume: Data? = nil, eyes: @escaping () -> Void) {
-        guard foreground, !active, resume != nil || devices.contains(endpoint),
-              case .service(let service, _, _, _) = endpoint else { return }
-        restoring = resume != nil
-        let name = restoring ? "Olo Hub" : service
+    func connect(_ endpoint: NWEndpoint, eyes: @escaping () -> Void) {
+        guard foreground, !active, case .service(let service, _, _, _) = endpoint,
+              let attempt = reconnect.begin(name: service, busy: waiting || speaking || recording()),
+              reconnect.restoring || devices.contains(endpoint) else { return }
+        let name = reconnect.restoring ? "Olo Hub" : service
         endSearch()
         active = true
         deviceName = name
         code = PairingCode()
         status = "正在连接 \(name)…"
-        let client = OloLink(NWConnection(to: endpoint, using: OloLAN.parameters), host: false, resume: resume)
-        client.pushNames = FacePlayer.pushNames + [PushCommand.timerCapability]
-        if resume == nil { client.pushNames.append(OloLAN.resumeCapability) }
+        let client = MobileLink(NWConnection(to: endpoint, using: OloLAN.parameters),
+                                resume: attempt.secret, names: FacePlayer.pushNames)
         client.onRemember = { [weak self] key in
             guard let self else { return }
             guard PhoneSecrets.save(Self.trustKey, key.base64EncodedString()) else {
@@ -523,8 +521,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
                 return
             }
             self.trustError = ""
-            self.credential = key
-            self.remembered = true
+            self.reconnect.remember(secret: key.coreBytes, crypto: AppleLinkCrypto())
         }
         link = client
         client.onCode = { [weak self] in
@@ -532,18 +529,16 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
             self?.entering = true
         }
         client.onOnline = { [weak self, weak client] in
-            if resume != nil, let self, self.waiting || self.speaking || self.recording() {
+            guard let self, self.reconnect.connected(busy: self.waiting || self.speaking || self.recording()) else {
                 client?.close()
                 return
             }
-            self?.backoff = 1
-            self?.paused = false
-            self?.pi.cancel()
-            self?.standalone.cancel()
-            self?.waiting = false
-            self?.online = true
-            self?.mode = .chat
-            self?.status = "已连接 · \(name)"
+            self.pi.cancel()
+            self.standalone.cancel()
+            self.waiting = false
+            self.online = true
+            self.mode = .chat
+            self.status = "已连接 · \(name)"
         }
         client.onEyes = eyes
         client.onPayload = { [weak self] kind, data in self?.receive(kind, data) }
@@ -562,8 +557,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
     }
 
     func stop(_ message: String = "已断开") {
-        let failedResume = restoring && !online
-        restoring = false
+        let failedResume = reconnect.disconnected()
         endSearch()
         if !failedResume {
             timeout?.cancel()
@@ -582,7 +576,7 @@ final class OloPhone: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, A
         }
         entering = false
         code = PairingCode()
-        status = remembered && !paused && foreground ? "等待自动重连" : message
+        status = reconnect.enabled && foreground ? "等待自动重连" : message
         if failedResume { retrySearch() } else { search() }
     }
 }

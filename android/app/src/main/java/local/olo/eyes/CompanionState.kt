@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.net.nsd.*
 import android.os.*
 import android.util.Base64
-import java.security.MessageDigest
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
@@ -230,21 +229,26 @@ class CompanionState(val app: MainActivity) {
         updateDiscovery()
     }
 
-    private var credential = runCatching {
-        val value = prefs.getString("hubTrust",null) ?: return@runCatching null
-        Base64.decode(Vault.read(value),Base64.NO_WRAP).takeIf { it.size == 32 }
-    }.getOrNull()
-    var remembered by mutableStateOf(credential != null)
+    private val reconnect = Reconnect().apply {
+        val value = prefs.getString("hubTrust",null)
+        if(value!=null) runCatching {
+            remember(Base64.decode(Vault.read(value),Base64.NO_WRAP),JvmCrypto())
+        }
+    }
+    var remembered by mutableStateOf(reconnect.remembered)
         private set
     var paused by mutableStateOf(false)
         private set
     var trustError by mutableStateOf("")
         private set
     private var retryDiscovery: Job? = null
-    private var delaySeconds = 1
     private var resolving = false
-    private var restoring = false
-    private val autoConnect get() = remembered && !paused
+    private val autoConnect get() = reconnect.enabled
+    private fun shouldBrowse() = reconnect.shouldBrowse(foreground,page=="连接 Mac",hub!=null)
+    private fun refreshTrust() {
+        remembered = reconnect.remembered
+        paused = reconnect.paused
+    }
 
     private fun remember(key: ByteArray) {
         val saved = runCatching {
@@ -252,20 +256,20 @@ class CompanionState(val app: MainActivity) {
             prefs.edit().putString("hubTrust",token).commit()
         }.getOrDefault(false)
         if(!saved) { trustError="无法保存配对凭据"; return }
-        credential = key
-        remembered = true
+        reconnect.remember(key,JvmCrypto())
+        refreshTrust()
         trustError = ""
     }
     fun forget() {
         if(!prefs.edit().remove("hubTrust").commit()) { trustError="无法删除配对凭据"; return }
-        credential=null
-        remembered=false
+        reconnect.forget()
+        refreshTrust()
         trustError=""
         disconnect("已忘记 Mac")
     }
     fun resumeConnection() {
-        paused=false
-        delaySeconds=1
+        reconnect.resume()
+        refreshTrust()
         search()
     }
     private fun stopDiscovery() {
@@ -277,33 +281,34 @@ class CompanionState(val app: MainActivity) {
         devices=emptyList()
     }
     fun updateDiscovery() {
-        if(!foreground || hub!=null || (page!="连接 Mac" && !autoConnect)) stopDiscovery()
+        if(!shouldBrowse()) stopDiscovery()
         else if(discovery==null && retryDiscovery==null) search()
     }
     private fun retry() {
         stopDiscovery()
-        if(!foreground || !autoConnect) return
+        val seconds=reconnect.nextRetry(foreground,hub!=null)
+        if(seconds==0) return
         retryDiscovery=scope.launch {
-            delay(delaySeconds*1000L)
-            delaySeconds=(delaySeconds*2).coerceAtMost(30)
+            delay(seconds*1000L)
             retryDiscovery=null
             updateDiscovery()
         }
     }
     fun search() {
         stopDiscovery()
-        if(!foreground || hub!=null || (page!="连接 Mac" && !autoConnect)) return
+        if(!shouldBrowse()) return
         status = if(autoConnect) "等待自动重连" else "正在搜索 · 请在 Olo Hub 开始配对"
-        val target=credential?.let { key -> resumeName(key) { MessageDigest.getInstance("SHA-256").digest(it) } }
         discovery = Discovery(app.getSystemService(NsdManager::class.java),{ found ->
-            devices = found.filterNot { it.serviceName.startsWith(RESUME_PREFIX) }
-            if(autoConnect && !resolving) found.firstOrNull { it.serviceName==target }?.let {
-                if(busy) retry() else pair(it,credential)
+            val candidates=found.groupBy { reconnect.inspect(it.serviceName,busy) }
+            devices = candidates[DiscoveryAction.MANUAL].orEmpty()
+            if(!resolving) {
+                if(DiscoveryAction.RETRY in candidates) retry()
+                else candidates[DiscoveryAction.RESUME]?.firstOrNull()?.let { pair(it) }
             }
         },{ status = it; resolving=false; if(autoConnect) retry() })
         discovery?.start()
     }
-    fun pair(service: NsdServiceInfo, resume: ByteArray? = null) {
+    fun pair(service: NsdServiceInfo) {
         if(hub != null || busy || resolving || !foreground) return
         val scan=discovery ?: return
         resolving=true
@@ -313,30 +318,27 @@ class CompanionState(val app: MainActivity) {
             stopDiscovery()
             if(busy) { retry(); return@resolve }
             pin = ""
-            restoring=resume!=null
-            hub = Hub({ state ->
-                if(restoring && busy) {
-                    disconnect("等待自动重连")
-                } else {
-                    status = state
-                    if(online) {
-                        paused=false
-                        delaySeconds=1
-                        if(!restoring) { navigate(""); dim=false; say("已连接 Olo Hub") }
-                        restoring=false
-                    }
+            val attempt = reconnect.begin(service.serviceName,busy) ?: return@resolve updateDiscovery()
+            hub = Hub(onCode = { status = "输入配对码" }, onConnected = {
+                val automatic = reconnect.restoring
+                if(!reconnect.connected(busy)) disconnect("等待自动重连")
+                else {
+                    status = "已连接"
+                    refreshTrust()
+                    if(!automatic) { navigate(""); dim=false; say("已连接 Olo Hub") }
                 }
-            },::receive,{ disconnect(it) },resume,::remember).also { it.connect(address) }
+            }, receive = ::receive, ended = { disconnect(it) }, resume = attempt.secret,
+                remember = ::remember).also { it.connect(address) }
         }
     }
     fun submit() { if(pin.length==4) { status = "等待 Mac 允许"; hub?.submit(pin); pin="" } }
     fun disconnect() {
-        paused=remembered
+        reconnect.pause()
+        refreshTrust()
         disconnect("已断开")
     }
     private fun disconnect(message: String) {
-        val failedResume=restoring && !online
-        restoring=false
+        val failedResume=reconnect.disconnected()
         stopDiscovery()
         hub?.close()
         hub = null
@@ -355,39 +357,32 @@ class CompanionState(val app: MainActivity) {
         } else updateDiscovery()
     }
     private fun push(data: ByteArray) {
-        val split = data.indexOf(10)
-        if(split !in 1..16384) return
-        val json = JSONObject(data.decodeToString(0,split))
-        val cmd = json.getJSONObject("command")
-        val id = json.getString("id")
+        val cmd = PhonePush.decode(data)
         val source = hub
         var sent = false
         fun receipt(ok: Boolean, message: String) {
             if(sent || hub !== source) return
             sent = true
-            val r = JSONObject().put("id",id).put("accepted",ok).put("message",message)
-            source?.send(Kind.RECEIPT,r.toString().encodeToByteArray())
+            source?.send(Kind.RECEIPT,cmd.receipt(ok,message))
         }
         if(!foreground) return receipt(false,"请切回前台")
-        if(cmd.has("countdownSeconds")) {
-            val s = cmd.getInt("countdownSeconds")
-            if(s !in 0..86400) return receipt(false,"倒计时无效")
+        cmd.countdownSeconds?.let { s ->
             timer = if(s>0) Timer(s,now()) else null
             return receipt(true,if(s==0) "倒计时已取消" else "Android 已开始倒计时")
         }
         if(busy || page!="") return receipt(false,"Android 忙碌，请稍后重试")
-        val spoken = cmd.optBoolean("speak")
+        val spoken = cmd.speak
         if(spoken && !read) return receipt(false,"Android 已关闭朗读回复")
-        val action = cmd.optString("reaction")
+        val action = cmd.reaction.orEmpty()
         if(action.isNotEmpty() && action !in Effects.names) return receipt(false,"未知动效")
         cancelListening()
         dim=true
         touch=now()
         Effects.find(action)?.let { play(it) }
-        val text = cmd.optString("text")
+        val text = cmd.text
         if(text.isNotBlank()) { question = ""; answer = text; answerIsError=false; expanded = false }
         if(spoken) {
-            val wave = if(split+1<data.size) data.copyOfRange(split+1,data.size) else null
+            val wave = cmd.wave
             speaker.play(wave,text) { ok ->
                 receipt(ok,when { !ok -> "Android 播放失败"; wave!=null -> "Android 已开始播放 IndexTTS"; else -> "Android 已开始朗读" })
             }

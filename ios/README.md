@@ -1,6 +1,6 @@
 # Olo · iPhone
 
-原生 SwiftUI，iPhone 横屏，最低 iOS 17。用 Xcode 16 或更新版本直接打开 `Olo.xcodeproj`，选择 **Olo** scheme。工程采用 Xcode 同步文件夹，内置已打包的 Pi 核心，首次运行无需额外下载依赖或填写密钥。眼睛可离线运行，默认不开启相机、麦克风，也不会在启动时弹出权限请求。
+原生 SwiftUI，iPhone 横屏，最低 iOS 17。用 Xcode 16 或更新版本直接打开 `Olo.xcodeproj`，选择 **Olo** scheme。工程采用 Xcode 同步文件夹，内置已打包的 Pi 核心，通信和配对使用根目录的 [KMP 模块](../shared/README.md)。眼睛可离线运行，默认不开启相机、麦克风，也不会在启动时弹出权限请求。
 
 ## 操作
 
@@ -107,6 +107,8 @@ AVCaptureVideoDataOutput 关闭物理镜像，旋转角固定为 0。界面横�
 
 ## 在自己的 iPhone 上安装
 
+构建前安装 JDK 17，确保 `/usr/libexec/java_home -v 17` 可用或配置 `JAVA_HOME`。保留仓库中的 `android/gradlew` 和 `shared/` 目录。Xcode 的 Build OloCore 阶段会自动构建匹配的静态 Framework。首次构建需联网下载 Gradle 和 Kotlin/Native 依赖，无需 Android SDK。支持 ARM64 真机和 Apple Silicon 模拟器。若要沿用已有配对，请保留原应用标识和签名团队并覆盖安装。
+
 1. 在 Xcode → Settings → Accounts（或 Apple Accounts）登录 Apple 账户。
 2. 在导航栏选中蓝色 Olo 工程，进入 TARGETS → Olo → Signing & Capabilities。勾选 Automatically manage signing，选择自己的 Team（个人测试可选 Personal Team）。把 Bundle Identifier 改成自己唯一的标识，例如把 `local.olo.eyes` 中的 local 换成个人独有前缀。
 3. 用数据线连接 iPhone，解锁并按提示信任 Mac。若 Xcode 提示需要开发者模式，在 iPhone 的设置 → 隐私与安全性 → 开发者模式中启用，并按手机提示完成重启确认。
@@ -116,7 +118,7 @@ AVCaptureVideoDataOutput 关闭物理镜像，旋转角固定为 0。界面横�
 
 ## 本地检查
 
-在 `ios/` 目录执行，使用 Xcode 自带工具。
+在 `ios/` 目录执行。另可在仓库根目录运行 `./shared/check-apple.sh`，验证 Swift 网络适配层与共享协议。
 
 ```sh
 xcodebuild -project Olo.xcodeproj -scheme Olo -configuration Debug \

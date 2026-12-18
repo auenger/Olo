@@ -11,8 +11,8 @@ android {
         minSdk = 28
         if(providers.gradleProperty("oloArm64").isPresent) ndk { abiFilters += "arm64-v8a" }
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 7
+        versionName = "0.2.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {
@@ -26,7 +26,7 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    implementation(project(":core"))
+    implementation(project(":shared"))
     implementation("io.github.dokar3:quickjs-kt:1.1.3")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation("net.java.dev.jna:jna:5.18.1@aar")

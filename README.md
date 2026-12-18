@@ -72,6 +72,8 @@ cd Olo
 
 ### 1. 选择手机端
 
+手机端共用 [Kotlin Multiplatform 连接模块](shared/README.md)，统一通信协议、四位码配对、自动重连和推送回执。iPhone 保留 SwiftUI，Android 保留 Jetpack Compose。
+
 **[Android 9+](android/README.md)**　准备 JDK 17、Android SDK、Node.js 和 npm。默认构建 ARM64 调试包，首次构建会下载并校验 Vosk 中文模型。
 
 ```sh
@@ -79,7 +81,7 @@ cd Olo
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**[iOS 17+](ios/README.md)**　用 Xcode 16 或更新版本打开 `ios/Olo.xcodeproj`。选择自己的签名团队和 Bundle ID，连接 iPhone 后按 ⌘R。
+**[iOS 17+](ios/README.md)**　准备 JDK 17，用 Xcode 16 或更新版本打开 `ios/Olo.xcodeproj`。选择自己的签名团队和 Bundle ID，连接 iPhone 后按 ⌘R。
 
 ### 2. 可选安装 Olo Hub
 

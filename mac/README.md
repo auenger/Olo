@@ -63,7 +63,7 @@ Wi-Fi 路径、Bonjour 搜索和配对状态分别显示。路径可用时仍可
 <array><string>_ololink._tcp</string></array>
 ```
 
-共享实现位于 `ios/Olo/OloLink/OloLink.swift`。在仓库根目录执行
+Mac 服务端和兼容测试使用 `ios/Olo/OloLink/OloLink.swift` 中的 Swift 实现。两个手机端使用根目录的 [KMP 连接模块](../shared/README.md)。在仓库根目录执行
 
 ```sh
 ./mac/build.sh unit
